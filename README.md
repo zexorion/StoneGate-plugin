@@ -36,10 +36,6 @@ StoneGate protects your Obsidian vault and individual folders with password auth
 3. Copy the three downloaded files into that folder.
 4. Reload Obsidian and enable StoneGate from **Settings → Community plugins**.
 
-<p align="center">
-  <img src="https://img.shields.io/github/downloads/zexorion/StoneGate-plugin/total?style=flat-square&color=A3BE8C&label=manual%20downloads" alt="Manual Downloads">
-</p>
-
 ## <img src="assets/bonefire.gif" width="40"> Features
 
 **Vault & Folder Protection**
