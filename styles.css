@@ -14,6 +14,17 @@
     opacity: 1;
 }
 
+/* Keep Obsidian Desktop window frame & controls (minimize/maximize/close) accessible while locked */
+body.sg-locked:not(.is-mobile) .titlebar {
+    position: relative;
+    z-index: 10000;
+}
+
+body.sg-locked.is-hidden-frameless:not(.is-mobile) .titlebar {
+    position: fixed;
+    z-index: 10000;
+}
+
 body .modal-container.sg-recovery-modal-container {
     z-index: 10001;
 }
@@ -82,6 +93,7 @@ body .nav-files-container .nav-file[data-sg-ghost="true"] {
     border: 1px solid var(--background-modifier-border);
     border-radius: var(--radius-s, 4px);
     background-color: var(--background-modifier-form-field, var(--background-primary));
+    overflow: hidden;
     transition: border-color 0.15s ease;
 }
 
@@ -89,18 +101,22 @@ body .nav-files-container .nav-file[data-sg-ghost="true"] {
     border-color: var(--interactive-accent);
 }
 
-.sg-input {
+.sg-input,
+.sg-input:hover,
+.sg-input:focus,
+.sg-input:focus-visible,
+.sg-input:active {
     width: 100%;
     padding: 12px 44px 12px 12px;
     box-sizing: border-box;
-    border: none;
-    background: transparent;
-    box-shadow: none;
-}
-
-.sg-input:focus {
-    outline: none;
-    box-shadow: none;
+    border: none !important;
+    border-radius: inherit !important;
+    background: transparent !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+    outline: none !important;
+    -webkit-appearance: none;
+    appearance: none;
 }
 
 .sg-input-wrapper.sg-shake,
@@ -302,6 +318,7 @@ button.sg-eye-toggle:hover {
     border: 1px solid var(--background-modifier-border);
     border-radius: var(--radius-s, 4px);
     background-color: var(--background-modifier-form-field, var(--background-primary));
+    overflow: hidden;
     transition: border-color 0.15s ease;
 }
 
@@ -310,18 +327,24 @@ button.sg-eye-toggle:hover {
 }
 
 .sg-modal-input-container:has(> .sg-eye-toggle) input[type="password"],
-.sg-modal-input-container:has(> .sg-eye-toggle) input[type="text"] {
+.sg-modal-input-container:has(> .sg-eye-toggle) input[type="text"],
+.sg-modal-input-container:has(> .sg-eye-toggle) input[type="password"]:hover,
+.sg-modal-input-container:has(> .sg-eye-toggle) input[type="text"]:hover,
+.sg-modal-input-container:has(> .sg-eye-toggle) input[type="password"]:focus,
+.sg-modal-input-container:has(> .sg-eye-toggle) input[type="text"]:focus,
+.sg-modal-input-container:has(> .sg-eye-toggle) input[type="password"]:focus-visible,
+.sg-modal-input-container:has(> .sg-eye-toggle) input[type="text"]:focus-visible {
     width: 100%;
     padding: 10px 44px 10px 10px;
     box-sizing: border-box;
-    border: none;
-    background: transparent;
-    box-shadow: none;
-}
-
-.sg-modal-input-container:has(> .sg-eye-toggle) input:focus {
-    outline: none;
-    box-shadow: none;
+    border: none !important;
+    border-radius: inherit !important;
+    background: transparent !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+    outline: none !important;
+    -webkit-appearance: none;
+    appearance: none;
 }
 
 .sg-modal-input-container label {

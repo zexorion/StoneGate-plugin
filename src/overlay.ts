@@ -24,6 +24,7 @@ export class LockOverlay {
   private currentPath: ProtectedPath | null = null;
   private previousFile: string | null = null;
   private lockoutTimer: number | null = null;
+  private hideTimer: number | null = null;
   private saveSettings: () => Promise<void>;
 
   private boundHandleKeydown = this.handleKeydown.bind(this);
@@ -319,7 +320,12 @@ export class LockOverlay {
 
   public show(path: ProtectedPath, previousFile: string | null, callback: UnlockCallback) {
     if (!this.containerEl) return;
-    
+
+    if (this.hideTimer !== null) {
+      window.clearTimeout(this.hideTimer);
+      this.hideTimer = null;
+    }
+
     this.currentPath = path;
     this.previousFile = previousFile;
     this.currentCallback = callback;
@@ -344,6 +350,7 @@ export class LockOverlay {
     this.containerEl.removeClass("sg-overlay-hidden");
     this.containerEl.removeClass("sg-overlay-fade-out");
     this.containerEl.addClass("sg-overlay-fade-in");
+    activeDocument.body.addClass("sg-locked");
     
     // Disable workspace pointer events
     // Disable workspace pointer events
@@ -398,13 +405,19 @@ export class LockOverlay {
   public hide() {
     if (!this.containerEl) return;
 
+    if (this.hideTimer !== null) {
+      window.clearTimeout(this.hideTimer);
+    }
+
     this.containerEl.removeClass("sg-overlay-fade-in");
     this.containerEl.addClass("sg-overlay-fade-out");
 
-    window.setTimeout(() => {
+    this.hideTimer = window.setTimeout(() => {
+      this.hideTimer = null;
       if (this.containerEl) {
         this.containerEl.addClass("sg-overlay-hidden");
       }
+      activeDocument.body.removeClass("sg-locked");
       const restoreWorkspacePointerEvents = () => {
         const workspace = activeDocument.body.querySelector(".workspace") as HTMLElement;
         if (workspace) workspace.setCssStyles({ pointerEvents: "" });
@@ -568,7 +581,15 @@ export class LockOverlay {
     }
     if (this.lockoutTimer !== null) {
       window.clearInterval(this.lockoutTimer);
+      this.lockoutTimer = null;
     }
+    if (this.hideTimer !== null) {
+      window.clearTimeout(this.hideTimer);
+      this.hideTimer = null;
+    }
+    activeDocument.body.removeClass("sg-locked");
+    const workspace = activeDocument.body.querySelector(".workspace") as HTMLElement;
+    if (workspace) workspace.setCssStyles({ pointerEvents: "" });
     window.removeEventListener("keydown", this.boundHandleKeydown, { capture: true });
     window.removeEventListener("focus", this.boundHandleWindowFocus);
     activeDocument.removeEventListener("focus", this.boundHandleFocus, true);
