@@ -1,6 +1,12 @@
 import { App, Modal, setIcon } from "obsidian";
 import type StoneGatePlugin from "../../main";
 import { verifyPassword, generateSalt, hashPassword, uint8ArrayToBase64 } from "../../crypto";
+import {
+  hasCorruptedCredential,
+  hasValidCredential,
+  normalizeNonEmptyString,
+  validatePasswordInput,
+} from "../../utils/paths";
 
 export function createInputWithEye(container: HTMLElement, placeholder: string): HTMLInputElement {
   const wrapper = container.createDiv("sg-modal-input-container");
@@ -27,22 +33,39 @@ export class PasswordModal extends Modal {
   targetSalt?: string;
   targetName: string;
 
-  constructor(app: App, plugin: StoneGatePlugin, targetHash: string | undefined, targetSalt: string | undefined, targetName: string, onSubmit: (success: boolean, hash?: string, salt?: string) => void) {
+  private settled = false;
+  private isSubmitting = false;
+  private isClosed = false;
+
+  constructor(
+    app: App,
+    plugin: StoneGatePlugin,
+    targetHash: string | undefined,
+    targetSalt: string | undefined,
+    targetName: string,
+    onSubmit: (success: boolean, hash?: string, salt?: string) => void
+  ) {
     super(app);
     this.plugin = plugin;
-    this.targetHash = targetHash;
-    this.targetSalt = targetSalt;
+    this.targetHash = normalizeNonEmptyString(targetHash);
+    this.targetSalt = normalizeNonEmptyString(targetSalt);
     this.targetName = targetName;
     this.onSubmit = onSubmit;
   }
 
   onOpen() {
+    this.settled = false;
+    this.isSubmitting = false;
+    this.isClosed = false;
+
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.createEl("h2", { text: this.targetHash ? `Change ${this.targetName}` : `Set ${this.targetName}` });
+
+    const hasExisting = Boolean(this.targetHash || this.targetSalt);
+    contentEl.createEl("h2", { text: hasExisting ? `Change ${this.targetName}` : `Set ${this.targetName}` });
 
     let currentInput: HTMLInputElement | undefined;
-    if (this.targetHash) {
+    if (hasExisting) {
       currentInput = createInputWithEye(contentEl, "Current Password");
     }
 
@@ -53,16 +76,15 @@ export class PasswordModal extends Modal {
     const submitBtn = contentEl.createEl("button", { text: "Save", cls: "mod-cta sg-modal-submit-btn" });
 
     const submit = async () => {
+      if (this.isSubmitting || this.settled || this.isClosed) return;
       errorEl.textContent = "";
       if (currentInput) {
         currentInput.setCssStyles({ borderColor: "" });
       }
-      if (currentInput && this.targetHash && this.targetSalt) {
-        const isMatch = await verifyPassword(currentInput.value, this.targetHash, this.targetSalt);
-        if (!isMatch) {
-          errorEl.textContent = "Current password is incorrect.";
-          currentInput.value = "";
-          currentInput.setCssStyles({ borderColor: "#e05555" });
+
+      if (hasExisting) {
+        if (hasCorruptedCredential(this.targetHash, this.targetSalt)) {
+          errorEl.textContent = "Stored password data is corrupted and cannot be verified.";
           return;
         }
       }
@@ -70,9 +92,9 @@ export class PasswordModal extends Modal {
       const p1 = newPasswordInput.value;
       const p2 = confirmPasswordInput.value;
 
-      const asciiRegex = new RegExp("^[" + String.fromCharCode(0) + "-\\u007F]*$");
-      if (!p1 || p1.length < 4 || !asciiRegex.test(p1)) {
-        errorEl.textContent = "Password must be at least 4 ASCII characters.";
+      const validationError = validatePasswordInput(p1);
+      if (validationError) {
+        errorEl.textContent = validationError;
         return;
       }
 
@@ -81,10 +103,43 @@ export class PasswordModal extends Modal {
         return;
       }
 
-      const salt = generateSalt();
-      const hash = await hashPassword(p1, salt);
-      this.onSubmit(true, hash, uint8ArrayToBase64(salt));
-      this.close();
+      this.isSubmitting = true;
+      submitBtn.disabled = true;
+
+      try {
+        if (currentInput && hasValidCredential(this.targetHash, this.targetSalt)) {
+          let isMatch = false;
+          try {
+            isMatch = await verifyPassword(currentInput.value, this.targetHash!, this.targetSalt!);
+          } catch (err) {
+            console.error("StoneGate: password verification failed", err);
+            if (!this.isClosed && !this.settled) {
+              errorEl.textContent = "Stored password data is corrupted and cannot be verified.";
+            }
+            return;
+          }
+          if (this.isClosed || this.settled) return;
+          if (!isMatch) {
+            errorEl.textContent = "Current password is incorrect.";
+            currentInput.value = "";
+            currentInput.setCssStyles({ borderColor: "#e05555" });
+            return;
+          }
+        }
+
+        const salt = generateSalt();
+        const hash = await hashPassword(p1, salt);
+        if (this.isClosed || this.settled) return;
+
+        this.settled = true;
+        this.onSubmit(true, hash, uint8ArrayToBase64(salt));
+        this.close();
+      } finally {
+        this.isSubmitting = false;
+        if (!this.settled && !this.isClosed) {
+          submitBtn.disabled = false;
+        }
+      }
     };
 
     submitBtn.addEventListener("click", () => { void submit(); });
@@ -99,14 +154,19 @@ export class PasswordModal extends Modal {
     if (currentInput) currentInput.addEventListener("keydown", handleKey);
     
     window.setTimeout(() => {
+      if (this.isClosed) return;
       if (currentInput) currentInput.focus();
       else newPasswordInput.focus();
     }, 50);
   }
 
   onClose() {
+    this.isClosed = true;
     this.contentEl.empty();
-    this.onSubmit(false);
+    if (!this.settled) {
+      this.settled = true;
+      this.onSubmit(false);
+    }
   }
 }
 
@@ -118,17 +178,33 @@ export class ConfirmPasswordModal extends Modal {
   targetName: string;
   hint?: string;
 
-  constructor(app: App, plugin: StoneGatePlugin, targetHash: string | undefined, targetSalt: string | undefined, targetName: string, onSubmit: (success: boolean) => void, hint?: string) {
+  private settled = false;
+  private isSubmitting = false;
+  private isClosed = false;
+
+  constructor(
+    app: App,
+    plugin: StoneGatePlugin,
+    targetHash: string | undefined,
+    targetSalt: string | undefined,
+    targetName: string,
+    onSubmit: (success: boolean) => void,
+    hint?: string
+  ) {
     super(app);
     this.plugin = plugin;
-    this.targetHash = targetHash;
-    this.targetSalt = targetSalt;
+    this.targetHash = normalizeNonEmptyString(targetHash);
+    this.targetSalt = normalizeNonEmptyString(targetSalt);
     this.targetName = targetName;
     this.onSubmit = onSubmit;
     this.hint = hint;
   }
 
   onOpen() {
+    this.settled = false;
+    this.isSubmitting = false;
+    this.isClosed = false;
+
     const { contentEl } = this;
     contentEl.empty();
     contentEl.createEl("h2", { text: `Confirm ${this.targetName}` });
@@ -136,7 +212,6 @@ export class ConfirmPasswordModal extends Modal {
 
     const input = createInputWithEye(contentEl, "Password");
 
-    // Display hint if provided
     if (this.hint) {
       const hintEl = contentEl.createDiv("sg-hint");
       hintEl.textContent = this.hint;
@@ -147,24 +222,57 @@ export class ConfirmPasswordModal extends Modal {
     const submitBtn = contentEl.createEl("button", { text: "Confirm", cls: "mod-cta sg-modal-submit-btn" });
 
     const submit = async () => {
+      if (this.isSubmitting || this.settled || this.isClosed) return;
       errorEl.textContent = "";
       input.setCssStyles({ borderColor: "" });
-      const hash = this.targetHash || this.plugin.settings.passwordHash;
-      const salt = this.targetSalt || this.plugin.settings.passwordSalt;
-      if (!hash || !salt) {
+
+      // Strictly resolve either the explicit target credential or Master credential (never mix hash & salt).
+      const hasExplicitTarget = Boolean(this.targetHash || this.targetSalt);
+      const effectiveHash = hasExplicitTarget ? this.targetHash : normalizeNonEmptyString(this.plugin.settings.passwordHash);
+      const effectiveSalt = hasExplicitTarget ? this.targetSalt : normalizeNonEmptyString(this.plugin.settings.passwordSalt);
+
+      if (hasCorruptedCredential(effectiveHash, effectiveSalt)) {
+        errorEl.textContent = "Stored password data is corrupted and cannot be verified.";
+        return;
+      }
+
+      if (!effectiveHash && !effectiveSalt) {
+        this.settled = true;
         this.onSubmit(true);
         this.close();
         return;
       }
 
-      const isMatch = await verifyPassword(input.value, hash, salt);
-      if (isMatch) {
-        this.onSubmit(true);
-        this.close();
-      } else {
-        errorEl.textContent = "Incorrect password.";
-        input.value = "";
-        input.setCssStyles({ borderColor: "#e05555" });
+      this.isSubmitting = true;
+      submitBtn.disabled = true;
+
+      try {
+        let isMatch = false;
+        try {
+          isMatch = await verifyPassword(input.value, effectiveHash!, effectiveSalt!);
+        } catch (err) {
+          console.error("StoneGate: confirm password verification failed", err);
+          if (!this.isClosed && !this.settled) {
+            errorEl.textContent = "Stored password data is corrupted and cannot be verified.";
+          }
+          return;
+        }
+        if (this.isClosed || this.settled) return;
+
+        if (isMatch) {
+          this.settled = true;
+          this.onSubmit(true);
+          this.close();
+        } else {
+          errorEl.textContent = "Incorrect password.";
+          input.value = "";
+          input.setCssStyles({ borderColor: "#e05555" });
+        }
+      } finally {
+        this.isSubmitting = false;
+        if (!this.settled && !this.isClosed) {
+          submitBtn.disabled = false;
+        }
       }
     };
 
@@ -175,11 +283,19 @@ export class ConfirmPasswordModal extends Modal {
         void submit();
       }
     });
-    window.setTimeout(() => input.focus(), 50);
+    window.setTimeout(() => {
+      if (!this.isClosed) {
+        input.focus();
+      }
+    }, 50);
   }
 
   onClose() {
+    this.isClosed = true;
     this.contentEl.empty();
-    this.onSubmit(false);
+    if (!this.settled) {
+      this.settled = true;
+      this.onSubmit(false);
+    }
   }
 }

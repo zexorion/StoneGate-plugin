@@ -1,13 +1,15 @@
-import { App, FuzzySuggestModal } from "obsidian";
+import { App, FuzzySuggestModal, Notice } from "obsidian";
 import { ProtectedPath } from "../../types";
 import type StoneGatePlugin from "../../main";
 
 export class UnlockPathModal extends FuzzySuggestModal<ProtectedPath> {
   plugin: StoneGatePlugin;
+  private authenticatedViaMenuPassword: boolean;
 
-  constructor(app: App, plugin: StoneGatePlugin) {
+  constructor(app: App, plugin: StoneGatePlugin, authenticatedViaMenuPassword = false) {
     super(app);
     this.plugin = plugin;
+    this.authenticatedViaMenuPassword = authenticatedViaMenuPassword;
     this.setPlaceholder("Search for a locked path to unlock...");
   }
 
@@ -23,7 +25,19 @@ export class UnlockPathModal extends FuzzySuggestModal<ProtectedPath> {
     return item.label ? `${item.label} (${item.path})` : item.path;
   }
 
-  onChooseItem(item: ProtectedPath, evt: MouseEvent | KeyboardEvent): void {
+  onChooseItem(item: ProtectedPath, _evt: MouseEvent | KeyboardEvent): void {
+    const hasCustomCredential = Boolean(item.passwordHash || item.passwordSalt);
+
+    if (
+      this.authenticatedViaMenuPassword &&
+      this.plugin.settings.unlockMenuDirectUnlock &&
+      !hasCustomCredential
+    ) {
+      this.plugin.lockManager.unlockPathDirect(item.id);
+      new Notice(`Unlocked "${item.label || item.path}".`, 3000);
+      return;
+    }
+
     // Trigger the overlay to unlock that specific path
     this.plugin.lockManager.triggerLock(item.path);
   }

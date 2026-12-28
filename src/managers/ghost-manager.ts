@@ -1,5 +1,6 @@
 import { debounce } from "obsidian";
 import { StoneGateSettings } from "../types";
+import { isRootPath, normalizeProtectedPath } from "../utils/paths";
 
 export class GhostManager {
   private settings: StoneGateSettings;
@@ -55,18 +56,20 @@ export class GhostManager {
 
     const lockedPaths = new Set<string>();
     for (const path of this.settings.protectedPaths) {
-      if (path.path === "/" || path.path === "") continue; // Skip root path
-      if (path.enableGhostMode && this.isLocked(path.path)) {
-        lockedPaths.add(path.path);
+      const normalized = normalizeProtectedPath(path.path);
+      if (isRootPath(normalized)) continue; // Skip root path
+      if (path.enableGhostMode && this.isLocked(normalized)) {
+        lockedPaths.add(normalized);
       }
     }
 
     const titleElements = activeDocument.querySelectorAll(".nav-folder-title[data-path], .nav-file-title[data-path]");
     titleElements.forEach(titleEl => {
-      const path = titleEl.getAttribute("data-path");
+      const rawPath = titleEl.getAttribute("data-path");
       const parentEl = titleEl.parentElement;
-      if (parentEl && path) {
-        if (lockedPaths.has(path)) {
+      if (parentEl && rawPath) {
+        const normalizedDomPath = normalizeProtectedPath(rawPath);
+        if (lockedPaths.has(normalizedDomPath)) {
           if (parentEl.getAttribute("data-sg-ghost") !== "true") {
             parentEl.setAttribute("data-sg-ghost", "true");
           }

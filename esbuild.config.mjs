@@ -62,7 +62,11 @@ const context = await esbuild.context({
               fs.mkdirSync(pluginDir, { recursive: true });
               destinations.push(pluginDir);
             }
+            const cwd = path.resolve(process.cwd());
             for (const destDir of destinations) {
+              if (path.resolve(destDir) === cwd) {
+                continue;
+              }
               if (!fs.existsSync(destDir)) {
                 fs.mkdirSync(destDir, { recursive: true });
               }

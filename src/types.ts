@@ -13,6 +13,7 @@ export interface ProtectedPath {
 }
 
 export interface StoneGateSettings {
+  settingsVersion: number;
   enabled: boolean;
   passwordHash?: string;       // base64 PBKDF2-SHA256 hash
   passwordSalt?: string;       // base64 random 16-byte salt
@@ -35,6 +36,8 @@ export interface StoneGateSettings {
   unlockMenuPasswordHash?: string;
   unlockMenuPasswordSalt?: string;
   unlockMenuPasswordHint?: string;
+  keepGhostPathsHiddenOnMasterUnlock: boolean;
+  unlockMenuDirectUnlock: boolean;
   customBackgroundUrl: string;
   customBackgroundBlurPx: number;
 }

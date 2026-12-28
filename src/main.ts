@@ -1,11 +1,12 @@
-import { Plugin } from "obsidian";
+import { Notice, Plugin } from "obsidian";
 import { StoneGateSettings } from "./types";
-import { DEFAULT_SETTINGS } from "./constants";
 import { LockManager } from "./managers/lock-manager";
 import { LockOverlay } from "./overlay";
 import { StoneGateSettingTab } from "./settings/settings-tab";
+import { validateAndNormalizeSettings } from "./settings/settings-validation";
 import { ConfirmPasswordModal } from "./ui/modals/password-modal";
 import { UnlockPathModal } from "./ui/modals/unlock-path-modal";
+import { hasCorruptedCredential, hasValidCredential } from "./utils/paths";
 
 export default class StoneGatePlugin extends Plugin {
   settings!: StoneGateSettings;
@@ -25,18 +26,16 @@ export default class StoneGatePlugin extends Plugin {
     const runStartupLockChecks = () => {
       const isLockedOut = this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil;
       if (isLockedOut) {
-        const defaultPath = this.settings.protectedPaths.find(p => p.id === "default" || p.path === "/");
-        if (defaultPath) {
-          this.lockManager.lockAll();
-          this.overlay.show(defaultPath, null, (success) => {
-            if (success) {
-              this.lockManager.handleUnlockSuccess(defaultPath.id);
-            }
-          });
-        }
+        const defaultPath = this.lockManager.getRootPath();
+        this.lockManager.lockAll();
+        this.overlay.show(defaultPath, null, (success) => {
+          if (success) {
+            this.lockManager.handleUnlockSuccess(defaultPath.id);
+          }
+        });
       } else if (this.settings.enabled && this.settings.lockOnStartup) {
-        const defaultPath = this.settings.protectedPaths.find(p => p.id === "default" || p.path === "/");
-        if (defaultPath && (defaultPath.passwordHash || this.settings.passwordHash)) {
+        const defaultPath = this.lockManager.getRootPath();
+        if (this.lockManager.hasCredentialForPath(defaultPath)) {
           this.overlay.show(defaultPath, null, (success) => {
             if (success) {
               this.lockManager.handleUnlockSuccess(defaultPath.id);
@@ -70,8 +69,8 @@ export default class StoneGatePlugin extends Plugin {
       name: "Lock vault now",
       callback: () => {
         if (this.settings.enabled) {
-          const defaultPath = this.settings.protectedPaths.find(p => p.id === "default" || p.path === "/");
-          if (defaultPath && (defaultPath.passwordHash || this.settings.passwordHash)) {
+          const defaultPath = this.lockManager.getRootPath();
+          if (this.lockManager.hasCredentialForPath(defaultPath)) {
             this.lockManager.lockAll();
             this.overlay.show(defaultPath, this.lockManager.getPreviousFile(), (success) => {
               if (success) {
@@ -90,7 +89,7 @@ export default class StoneGatePlugin extends Plugin {
         const file = this.app.workspace.getActiveFile();
         if (file && this.settings.enabled) {
           const matchingPath = this.lockManager.getMatchingPath(file.path);
-          if (matchingPath && (matchingPath.passwordHash || this.settings.passwordHash)) {
+          if (matchingPath && this.lockManager.hasCredentialForPath(matchingPath)) {
             this.lockManager.lock(matchingPath.id);
             this.lockManager.triggerLock(file.path);
           }
@@ -104,11 +103,29 @@ export default class StoneGatePlugin extends Plugin {
       callback: () => {
         if (!this.settings.enabled) return;
 
-        const openUnlockMenu = () => {
-          new UnlockPathModal(this.app, this).open();
+        if (
+          hasCorruptedCredential(
+            this.settings.unlockMenuPasswordHash,
+            this.settings.unlockMenuPasswordSalt
+          )
+        ) {
+          new Notice(
+            "Unlock Menu password data is corrupted. Please reset it in StoneGate settings.",
+            6000
+          );
+          return;
+        }
+
+        const openUnlockMenu = (authenticatedViaMenuPassword: boolean) => {
+          new UnlockPathModal(this.app, this, authenticatedViaMenuPassword).open();
         };
 
-        if (this.settings.unlockMenuPasswordHash && this.settings.unlockMenuPasswordSalt) {
+        if (
+          hasValidCredential(
+            this.settings.unlockMenuPasswordHash,
+            this.settings.unlockMenuPasswordSalt
+          )
+        ) {
           new ConfirmPasswordModal(
             this.app,
             this,
@@ -117,13 +134,13 @@ export default class StoneGatePlugin extends Plugin {
             "Unlock Menu",
             (success) => {
               if (success) {
-                openUnlockMenu();
+                openUnlockMenu(true);
               }
             },
             this.settings.unlockMenuPasswordHint
           ).open();
         } else {
-          openUnlockMenu();
+          openUnlockMenu(false);
         }
       },
     });
@@ -135,10 +152,11 @@ export default class StoneGatePlugin extends Plugin {
   }
 
   async loadSettings() {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData()) as StoneGateSettings;
+    this.settings = validateAndNormalizeSettings(await this.loadData());
   }
 
   async saveSettings() {
+    Object.assign(this.settings, validateAndNormalizeSettings(this.settings));
     await this.saveData(this.settings);
     this.overlay.updateSettings(this.settings);
     this.lockManager.updateSettings(this.settings);

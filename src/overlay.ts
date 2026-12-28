@@ -1,7 +1,12 @@
-import { App, Modal, Notice, Scope, TFile, setIcon } from "obsidian";
+import { App, Notice, Scope, TFile, setIcon } from "obsidian";
 import { LockScreenSettings, ProtectedPath } from "./types";
 import { verifyPassword } from "./crypto";
 import { RecoveryBypassModal } from "./ui/modals/recovery-modal";
+import {
+  escapeCssUrl,
+  hasValidCredential,
+  resolveEffectiveCredential,
+} from "./utils/paths";
 
 type UnlockCallback = (success: boolean) => void;
 
@@ -32,6 +37,8 @@ export class LockOverlay {
   private boundHandleWindowFocus = this.handleWindowFocusReturn.bind(this);
   private observer: MutationObserver | null = null;
   private isRecoveryPromptOpen = false;
+  private isShowing = false;
+  private isVerifying = false;
 
   private lockScope: Scope | null = null;
   private scopeActive = false;
@@ -39,9 +46,9 @@ export class LockOverlay {
   private handleWindowFocusReturn() {
     if (!this.isVisible()) return;
     const isLockedOut = this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil;
-    if (isLockedOut) return;
+    if (isLockedOut || this.isVerifying) return;
     window.setTimeout(() => {
-      if (this.isVisible() && this.inputEl) {
+      if (this.isVisible() && !this.isVerifying && this.inputEl) {
         this.inputEl.focus();
       }
     }, 50);
@@ -93,7 +100,7 @@ export class LockOverlay {
     const isPosixAbsolute = url.startsWith("/");
 
     if (isWindowsAbsolute || isPosixAbsolute) {
-      let normalizedPath = url.replace(/\\/g, "/");
+      const normalizedPath = url.replace(/\\/g, "/");
       if (normalizedPath.startsWith("/")) {
         return `app://local${normalizedPath}`;
       } else {
@@ -129,8 +136,9 @@ export class LockOverlay {
 
     if (resolvedUrl) {
       const blurPx = Math.min(10, Math.max(2, this.settings.customBackgroundBlurPx ?? 10));
+      const safeUrl = escapeCssUrl(resolvedUrl);
       this.bgLayerEl.setCssStyles({
-        backgroundImage: `linear-gradient(rgba(0, 0, 0, 0.65), rgba(0, 0, 0, 0.65)), url('${resolvedUrl}')`,
+        backgroundImage: `linear-gradient(rgba(0, 0, 0, 0.65), rgba(0, 0, 0, 0.65)), url('${safeUrl}')`,
         backgroundSize: "cover",
         backgroundPosition: "center",
         filter: `blur(${blurPx}px)`,
@@ -226,7 +234,7 @@ export class LockOverlay {
   }
 
   private handleKeydown(e: KeyboardEvent) {
-    if (!this.containerEl || this.containerEl.hasClass("sg-overlay-hidden")) return;
+    if (!this.isVisible()) return;
     
     // Unconditionally block Developer Tools shortcuts (Ctrl+Shift+I, Ctrl+Shift+J, Ctrl+Shift+C, F12, Cmd+Alt+I)
     const keyLower = e.key.toLowerCase();
@@ -273,7 +281,7 @@ export class LockOverlay {
         recoveryInput.focus();
       } else if (this.inputEl) {
         const isLockedOut = this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil;
-        if (!isLockedOut) {
+        if (!isLockedOut && !this.isVerifying) {
           this.inputEl.focus();
         }
       }
@@ -311,7 +319,7 @@ export class LockOverlay {
       }
     } else if (this.inputEl && e.target !== this.inputEl) {
       const isLockedOut = this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil;
-      if (!isLockedOut) {
+      if (!isLockedOut && !this.isVerifying) {
         e.stopPropagation();
         this.inputEl.focus();
       }
@@ -326,6 +334,8 @@ export class LockOverlay {
       this.hideTimer = null;
     }
 
+    this.isShowing = true;
+    this.isVerifying = false;
     this.currentPath = path;
     this.previousFile = previousFile;
     this.currentCallback = callback;
@@ -340,10 +350,11 @@ export class LockOverlay {
     this.titleEl!.textContent = `${path.label || path.path || "Vault"}`;
     
     let hintText = "";
+    const usesOwnPassword = Boolean(path.passwordHash || path.passwordSalt);
     if (path.showHint && path.passwordHint) {
-        hintText = path.passwordHint;
-    } else if (!path.passwordHash && this.settings.showMasterHint && this.settings.passwordHint) {
-        hintText = this.settings.passwordHint;
+      hintText = path.passwordHint;
+    } else if (!usesOwnPassword && this.settings.showMasterHint && this.settings.passwordHint) {
+      hintText = this.settings.passwordHint;
     }
     this.hintEl!.textContent = hintText;
 
@@ -353,8 +364,8 @@ export class LockOverlay {
     activeDocument.body.addClass("sg-locked");
     
     // Disable workspace pointer events
-    // Disable workspace pointer events
     const disableWorkspacePointerEvents = () => {
+      if (!this.isShowing) return;
       const workspace = activeDocument.body.querySelector(".workspace") as HTMLElement;
       if (workspace) workspace.setCssStyles({ pointerEvents: "none" });
     };
@@ -393,17 +404,25 @@ export class LockOverlay {
       if (this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil) {
         this.startLockoutTimer();
       } else {
-        window.setTimeout(() => this.inputEl?.focus(), 50);
+        window.setTimeout(() => {
+          if (this.isShowing && !this.isVerifying) {
+            this.inputEl?.focus();
+          }
+        }, 50);
       }
     }
   }
 
   public isVisible(): boolean {
-    return !!this.containerEl && !this.containerEl.hasClass("sg-overlay-hidden");
+    return this.isShowing;
   }
 
   public hide() {
     if (!this.containerEl) return;
+
+    // Immediately mark not showing so triggerLock() is never blocked during the 300ms fade-out.
+    this.isShowing = false;
+    this.isVerifying = false;
 
     if (this.hideTimer !== null) {
       window.clearTimeout(this.hideTimer);
@@ -414,11 +433,13 @@ export class LockOverlay {
 
     this.hideTimer = window.setTimeout(() => {
       this.hideTimer = null;
+      if (this.isShowing) return;
       if (this.containerEl) {
         this.containerEl.addClass("sg-overlay-hidden");
       }
       activeDocument.body.removeClass("sg-locked");
       const restoreWorkspacePointerEvents = () => {
+        if (this.isShowing) return;
         const workspace = activeDocument.body.querySelector(".workspace") as HTMLElement;
         if (workspace) workspace.setCssStyles({ pointerEvents: "" });
       };
@@ -449,17 +470,23 @@ export class LockOverlay {
     this.settings.lockoutUntil = 0;
     await this.saveSettings();
     this.updateLockoutUI();
+    const callback = this.currentCallback;
+    this.currentCallback = null;
     this.hide();
-    if (this.currentCallback) this.currentCallback(true);
+    if (callback) callback(true);
   }
 
   private async submit() {
-    const hash = this.currentPath?.passwordHash || this.settings.passwordHash;
-    const salt = this.currentPath?.passwordSalt || this.settings.passwordSalt;
+    if (this.isVerifying || !this.isShowing) return;
+    if (!this.inputEl) return;
 
-    if (!this.inputEl || !hash || !salt) {
+    const credential = resolveEffectiveCredential(this.currentPath, this.settings);
+
+    if (credential.status === "none") {
+      const callback = this.currentCallback;
+      this.currentCallback = null;
       this.hide();
-      if (this.currentCallback) this.currentCallback(true);
+      if (callback) callback(true);
       return;
     }
 
@@ -467,22 +494,53 @@ export class LockOverlay {
       return;
     }
 
+    this.isVerifying = true;
+    this.inputEl.disabled = true;
+    if (this.submitBtnEl) this.submitBtnEl.disabled = true;
+
     const guess = this.inputEl.value;
     this.inputEl.value = "";
 
-    let isMatch = await verifyPassword(guess, hash, salt);
+    try {
+      let isMatch = false;
+      let verificationFailed = false;
 
-    if (!isMatch && this.settings.recoveryCodeHash && this.settings.recoveryCodeSalt) {
-      const upperGuess = guess.trim().toUpperCase();
-      isMatch = await verifyPassword(upperGuess, this.settings.recoveryCodeHash, this.settings.recoveryCodeSalt);
-      if (isMatch) {
-        new Notice("🔓 Unlocked using Recovery Code (Global Skeleton Key).", 5000);
+      if (credential.status === "valid") {
+        try {
+          isMatch = await verifyPassword(guess, credential.hash, credential.salt);
+        } catch (err) {
+          console.error("StoneGate: password verification failed due to invalid credential data", err);
+          verificationFailed = true;
+        }
       }
-    }
-    
-    if (isMatch) {
-      await this.handleSuccessfulUnlock();
-    } else {
+
+      if (!isMatch && hasValidCredential(this.settings.recoveryCodeHash, this.settings.recoveryCodeSalt)) {
+        const upperGuess = guess.trim().toUpperCase();
+        if (upperGuess.length > 0) {
+          try {
+            isMatch = await verifyPassword(upperGuess, this.settings.recoveryCodeHash!, this.settings.recoveryCodeSalt!);
+            if (isMatch) {
+              new Notice("🔓 Unlocked using Recovery Code (Global Skeleton Key).", 5000);
+            }
+          } catch (err) {
+            console.error("StoneGate: recovery code verification failed", err);
+          }
+        }
+      }
+
+      if (!this.isShowing) return;
+
+      if (isMatch) {
+        await this.handleSuccessfulUnlock();
+        return;
+      }
+
+      // Fail-closed when credential data is corrupted (only valid recovery code could unlock above).
+      if (credential.status === "corrupted" || verificationFailed) {
+        this.errorEl!.textContent = "Stored password data is corrupted. Use your Recovery Code or repair data.json.";
+        return;
+      }
+
       this.settings.failedAttempts++;
       this.settings.totalIntruderAttempts++;
       this.errorEl!.textContent = "Incorrect password";
@@ -501,19 +559,28 @@ export class LockOverlay {
         await this.saveSettings();
         this.updateLockoutUI();
       }
+    } finally {
+      this.isVerifying = false;
+      if (this.isShowing) {
+        this.updateLockoutUI();
+        const isLockedOut = this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil;
+        if (!isLockedOut && this.inputEl) {
+          this.inputEl.focus();
+        }
+      }
     }
   }
 
   private openRecoveryBypassModal() {
     if (this.isRecoveryPromptOpen) return;
-    if (!this.settings.recoveryCodeHash || !this.settings.recoveryCodeSalt) {
+    if (!hasValidCredential(this.settings.recoveryCodeHash, this.settings.recoveryCodeSalt)) {
       new Notice("No Recovery Code is configured. Set one up in StoneGate settings.", 6000);
       return;
     }
     this.isRecoveryPromptOpen = true;
     new RecoveryBypassModal(this.app, this.settings, (verified: boolean) => {
       void (async () => {
-        if (verified) {
+        if (verified && this.isShowing) {
           new Notice("🔓 Lockout bypassed using Recovery Code.", 5000);
           await this.handleSuccessfulUnlock();
         }
@@ -525,6 +592,8 @@ export class LockOverlay {
 
   private updateLockoutUI() {
     const isLockedOut = this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil;
+    const hasRecovery = hasValidCredential(this.settings.recoveryCodeHash, this.settings.recoveryCodeSalt);
+    const isCorrupted = resolveEffectiveCredential(this.currentPath, this.settings).status === "corrupted";
 
     if (isLockedOut) {
       this.inputEl!.disabled = true;
@@ -535,7 +604,7 @@ export class LockOverlay {
       const secondsLeft = Math.ceil((this.settings.lockoutUntil - Date.now()) / 1000);
       this.lockoutEl!.textContent = `Locked out for ${secondsLeft} seconds`;
 
-      if (this.settings.recoveryCodeHash) {
+      if (hasRecovery) {
         this.recoveryBypassEl!.show();
       }
     } else {
@@ -543,10 +612,15 @@ export class LockOverlay {
         this.settings.lockoutUntil = 0;
         void this.saveSettings().catch(err => console.error("StoneGate: failed to save lockout settings", err));
       }
-      this.inputEl!.disabled = false;
-      this.submitBtnEl!.disabled = false;
+      this.inputEl!.disabled = this.isVerifying;
+      this.submitBtnEl!.disabled = this.isVerifying;
       this.lockoutEl!.textContent = "";
-      this.recoveryBypassEl!.hide();
+
+      if (isCorrupted && hasRecovery) {
+        this.recoveryBypassEl!.show();
+      } else {
+        this.recoveryBypassEl!.hide();
+      }
       
       if (this.settings.maxFailedAttempts > 0 && this.settings.failedAttempts > 0) {
         this.counterEl!.textContent = `${this.settings.failedAttempts} / ${this.settings.maxFailedAttempts} attempts`;
@@ -568,7 +642,7 @@ export class LockOverlay {
         window.clearInterval(this.lockoutTimer!);
         this.lockoutTimer = null;
         this.updateLockoutUI();
-        if (this.inputEl && !this.containerEl!.hasClass("sg-overlay-hidden")) {
+        if (this.inputEl && this.isShowing && !this.isVerifying) {
           this.inputEl.focus();
         }
       }
@@ -576,6 +650,8 @@ export class LockOverlay {
   }
 
   public dispose() {
+    this.isShowing = false;
+    this.isVerifying = false;
     if (this.observer) {
       this.observer.disconnect();
     }

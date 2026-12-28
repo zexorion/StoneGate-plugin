@@ -1,8 +1,14 @@
 import { App, TAbstractFile } from "obsidian";
 import { StoneGateSettings, ProtectedPath } from "../types";
+import { createDefaultRootPath } from "../constants";
 import { LockOverlay } from "../overlay";
 import { IdleManager } from "./idle-manager";
 import { GhostManager } from "./ghost-manager";
+import {
+  isRootPath,
+  normalizeProtectedPath,
+  resolveEffectiveCredential,
+} from "../utils/paths";
 
 type StateChangeCallback = (locked: boolean) => void;
 
@@ -17,6 +23,7 @@ export class LockManager {
   // pathId -> timestamp when last unlocked
   private unlockedPaths: Map<string, number> = new Map();
   private previousFile: string | null = null;
+  private isSettingsOpen = false;
 
   private onStateChangeCallbacks: StateChangeCallback[] = [];
 
@@ -30,16 +37,13 @@ export class LockManager {
         this.checkTimeouts();
       },
       onBlurLock: (currentFilePath: string | null) => {
-        // Lock all paths
         this.lockAll();
 
-        // If there is an active file, trigger the lock overlay so it is ready when they return
         if (currentFilePath) {
           this.triggerLock(currentFilePath);
         } else {
-          // If no active file but we locked everything, trigger lock on the default path
-          const defaultPath = this.settings.protectedPaths.find(p => p.id === "default" || p.path === "/");
-          if (defaultPath && (defaultPath.passwordHash || this.settings.passwordHash)) {
+          const defaultPath = this.getRootPath();
+          if (this.hasCredentialForPath(defaultPath)) {
             if (!this.overlay.isVisible()) {
               this.overlay.show(defaultPath, this.previousFile, (success) => {
                 if (success) {
@@ -55,37 +59,94 @@ export class LockManager {
     this.ghostManager = new GhostManager(settings, (path: string) => this.isLocked(path));
   }
 
+  public getRootPath(): ProtectedPath {
+    const existing = this.settings.protectedPaths.find((p) => isRootPath(p.path));
+    return existing || createDefaultRootPath();
+  }
+
+  public hasCredentialForPath(path: ProtectedPath): boolean {
+    return resolveEffectiveCredential(path, this.settings).status !== "none";
+  }
+
+  public setSettingsOpen(open: boolean) {
+    this.isSettingsOpen = open;
+  }
+
   public handleUnlockSuccess(pathId: string) {
     this.idleManager.recordActivity();
     this.unlock(pathId);
     const unlockedPath = this.settings.protectedPaths.find(p => p.id === pathId);
-    // If this path doesn't have its own separate password, it was verified
-    // using the shared master password — so unlock every other path that
-    // also relies on the shared master password (no password of its own),
-    // since the user just proved they know it.
-    if (unlockedPath && !unlockedPath.passwordHash) {
+
+    // Only cascade when this path relies on the shared Master Password (no custom password fields).
+    const unlockedHasCustomCredential = Boolean(unlockedPath?.passwordHash || unlockedPath?.passwordSalt);
+    if (!unlockedPath || unlockedHasCustomCredential) {
+      return;
+    }
+
+    if (this.settings.keepGhostPathsHiddenOnMasterUnlock) {
+      // Unlocking a Ghost Mode path should not automatically reveal other Ghost Mode paths,
+      // and unlocking a regular path should NEVER automatically reveal Ghost Mode paths.
+      if (unlockedPath.enableGhostMode) {
+        return;
+      }
       for (const p of this.settings.protectedPaths) {
-        if (p.id !== pathId && !p.passwordHash) {
+        const hasCustom = Boolean(p.passwordHash || p.passwordSalt);
+        if (p.id !== pathId && !hasCustom && !p.enableGhostMode) {
+          this.unlock(p.id);
+        }
+      }
+    } else {
+      // Legacy behavior: unlock every path sharing the Master Password.
+      for (const p of this.settings.protectedPaths) {
+        const hasCustom = Boolean(p.passwordHash || p.passwordSalt);
+        if (p.id !== pathId && !hasCustom) {
           this.unlock(p.id);
         }
       }
     }
   }
 
-  updateSettings(settings: StoneGateSettings) {
-    this.settings = settings;
-    this.idleManager.updateSettings(settings);
-    this.ghostManager.updateSettings(settings);
-    // Check if any paths should lock due to new settings
-    this.checkTimeouts();
+  public unlockPathDirect(pathId: string) {
+    this.idleManager.recordActivity();
+    this.unlock(pathId);
   }
 
-  private checkTimeouts() {
-    const now = Date.now();
+  updateSettings(settings: StoneGateSettings) {
+    this.settings = settings;
+
+    // Prune unlocked path IDs for paths that were removed.
+    const validIds = new Set(settings.protectedPaths.map((p) => p.id));
+    for (const id of Array.from(this.unlockedPaths.keys())) {
+      if (!validIds.has(id)) {
+        this.unlockedPaths.delete(id);
+      }
+    }
+
+    this.idleManager.updateSettings(settings);
+    this.ghostManager.updateSettings(settings);
+    this.checkTimeouts();
+
+    if (!this.isSettingsOpen) {
+      this.enforceLockOnActiveFile();
+    }
+  }
+
+  public enforceLockOnActiveFile() {
+    if (!this.settings.enabled || this.overlay.isVisible()) return;
+    const currentFile = this.app.workspace.getActiveFile();
+    if (currentFile && this.isLocked(currentFile.path)) {
+      this.triggerLock(currentFile.path);
+    }
+  }
+
+  public checkTimeouts(now: number = Date.now()) {
     const lastActivity = this.idleManager.getLastActivityTime();
     let lockOccurred = false;
 
     for (const path of this.settings.protectedPaths) {
+      // timeoutMinutes <= 0 disables automatic idle timeout for this path.
+      if (path.timeoutMinutes <= 0) continue;
+
       const idleTimeMinutes = (now - lastActivity) / 1000 / 60;
       
       if (idleTimeMinutes >= path.timeoutMinutes) {
@@ -104,7 +165,7 @@ export class LockManager {
     const currentFile = this.app.workspace.getActiveFile();
     if (currentFile && this.isLocked(currentFile.path)) {
       const matchingPath = this.getMatchingPath(currentFile.path);
-      if (matchingPath) {
+      if (matchingPath && matchingPath.timeoutMinutes > 0) {
         const idleTimeMinutes = (now - lastActivity) / 1000 / 60;
         if (idleTimeMinutes >= matchingPath.timeoutMinutes) {
           if (!this.overlay.isVisible()) {
@@ -116,20 +177,24 @@ export class LockManager {
   }
 
   public getMatchingPath(filePath: string): ProtectedPath | null {
-    // Return the deepest matching protected path
+    const normalizedFile = normalizeProtectedPath(filePath);
     let match: ProtectedPath | null = null;
     let longestPathLength = -1;
 
     for (const p of this.settings.protectedPaths) {
-      if (p.path === "" || p.path === "/") {
+      const normalizedProtected = normalizeProtectedPath(p.path);
+      if (normalizedProtected === "/") {
         if (longestPathLength < 0) {
           match = p;
           longestPathLength = 0;
         }
-      } else if (filePath === p.path || filePath.startsWith(p.path + "/")) {
-        if (p.path.length > longestPathLength) {
+      } else if (
+        normalizedFile === normalizedProtected ||
+        normalizedFile.startsWith(normalizedProtected + "/")
+      ) {
+        if (normalizedProtected.length > longestPathLength) {
           match = p;
-          longestPathLength = p.path.length;
+          longestPathLength = normalizedProtected.length;
         }
       }
     }
@@ -148,9 +213,9 @@ export class LockManager {
     if (!this.settings.enabled) return false;
     
     const matchingPath = this.getMatchingPath(filePath);
-    if (!matchingPath) return false; // Not protected
+    if (!matchingPath) return false;
 
-    if (!matchingPath.passwordHash && !this.settings.passwordHash) return false;
+    if (!this.hasCredentialForPath(matchingPath)) return false;
 
     return !this.unlockedPaths.has(matchingPath.id);
   }
@@ -161,16 +226,13 @@ export class LockManager {
     const matchingPath = this.getMatchingPath(filePath);
     if (!matchingPath) return;
 
-    if (!matchingPath.passwordHash && !this.settings.passwordHash) return;
+    if (!this.hasCredentialForPath(matchingPath)) return;
 
     if (this.overlay.isVisible()) return;
 
     this.overlay.show(matchingPath, this.previousFile, (success: boolean) => {
       if (success) {
         this.handleUnlockSuccess(matchingPath.id);
-      } else {
-        // Failed unlock, navigate away? We keep it locked.
-        // If they hit escape, we shouldn't get here because we block escape.
       }
     });
   }

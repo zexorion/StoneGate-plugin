@@ -56,7 +56,7 @@ Blocks further attempts for a cooldown period after repeated failed passwords.
 </p>
 
 **Emergency Recovery**
-Generate a one-time recovery code to regain access if you forget your password.
+Generate an emergency recovery code to regain access if you forget your password.
 
 <p align="center">
   <img src="assets/feature-recovery-code.png" width="600" alt="Recovery code entry">
@@ -80,10 +80,12 @@ Set a custom lock screen background from a URL or a file in your vault.
 
 ## <img src="assets/bonefire.gif" width="40"> Configuration
 
-- **Master Password** — set in the plugin's settings tab to enable base vault protection.
-- **Per-folder passwords** — add a protected path and give it its own password, independent of the master password.
-- **Recovery Code** — generate under "Recovery Options." Keep this code offline; it's the only way back in if you forget your password.
+- **Master Password** — set in the plugin's settings tab to enable base vault protection, along with an optional Master Password Hint.
+- **Per-folder passwords** — add a protected path and give it its own password, independent of the master password. Set timeout to `0` to disable automatic idle locking for a path.
+- **Recovery Code** — generate under **Security → Recovery Code (Global Skeleton Key)**. Keep this code offline; it's the only way back in if you forget your password.
 - **Ghost Mode** — when enabled on a path, that folder disappears from the File Explorer while locked. Reach it via the Command Palette (`StoneGate: Unlock hidden/locked path`).
+  - *Keep Ghost Mode paths hidden on regular unlock* (enabled by default) ensures unlocking the vault or a regular protected path with the Master Password does not automatically reveal Ghost Mode folders.
+  - *Unlock Menu skips second password* (optional, disabled by default) lets you unlock paths that don't have their own custom password immediately after authenticating with your Unlock Menu Access Password.
 
 <p align="center">
   <img src="assets/config-settings-1.png" width="600" alt="Settings tab 1">
@@ -111,11 +113,13 @@ Configure these under **Settings → Hotkeys**:
   <img src="assets/hotkeys-command-palette.png" width="600" alt="Command palette unlock">
 </p>
 
-## <img src="assets/bonefire.gif" width="40"> Security Practices
+## <img src="assets/bonefire.gif" width="40"> Security Practices & Threat Model
 
 - **Hashing** — passwords and recovery codes are hashed with PBKDF2 (SHA-256, 200,000 iterations) via the Web Crypto API, each with a unique random salt.
 - **Local only** — all secrets stay on your device. Nothing is transmitted to an external server.
-- **Defense in depth** — for sensitive vaults, pair StoneGate with system-level encryption (e.g. Cryptomator) rather than relying on it alone.
+- **UI-level protection (not disk encryption)** — StoneGate protects your vault inside Obsidian's user interface (casual access, shared devices, and shoulder-surfing). Your notes remain plain Markdown files on disk and can still be read outside Obsidian or if plugins are disabled manually.
+- **Ghost Mode & Obsidian search/embeds** — Ghost Mode visually hides locked paths in the File Explorer only. File names or snippets may still appear in Obsidian's Search, Quick Switcher, Graph View, Backlinks, or `![[embed]]` previews.
+- **Defense in depth** — for truly sensitive data, pair StoneGate with OS full-disk encryption or file-level encryption (e.g., Cryptomator) rather than relying on a UI lock alone.
 
 ## <img src="assets/bonefire.gif" width="40"> License
 

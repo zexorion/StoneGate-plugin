@@ -1,22 +1,28 @@
-import { StoneGateSettings } from "./types";
+import { ProtectedPath, StoneGateSettings } from "./types";
+
+export const CURRENT_SETTINGS_VERSION = 2;
+
+export function createDefaultRootPath(): ProtectedPath {
+  return {
+    id: "default",
+    path: "/",
+    label: "Vault",
+    timeoutMinutes: 3,
+    showHint: false,
+    enableGhostMode: false,
+    showInUnlockMenu: false,
+    lastUnlocked: undefined,
+  };
+}
 
 export const DEFAULT_SETTINGS: StoneGateSettings = {
+  settingsVersion: CURRENT_SETTINGS_VERSION,
   enabled: false,
   passwordHash: undefined,
   passwordSalt: undefined,
   passwordHint: undefined,
   showMasterHint: false,
-  protectedPaths: [
-    {
-      id: "default",
-      path: "/",
-      label: "Vault",
-      timeoutMinutes: 3,
-      showHint: false,
-      enableGhostMode: false,
-      lastUnlocked: undefined
-    }
-  ],
+  protectedPaths: [createDefaultRootPath()],
   lockOnStartup: true,
   lockOnBlur: false,
   blurGracePeriodSeconds: 3,
@@ -33,6 +39,8 @@ export const DEFAULT_SETTINGS: StoneGateSettings = {
   unlockMenuPasswordHash: undefined,
   unlockMenuPasswordSalt: undefined,
   unlockMenuPasswordHint: undefined,
+  keepGhostPathsHiddenOnMasterUnlock: true,
+  unlockMenuDirectUnlock: false,
   customBackgroundUrl: "",
   customBackgroundBlurPx: 10,
 };

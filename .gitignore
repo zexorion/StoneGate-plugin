@@ -3,6 +3,7 @@ dist/
 *.js.map
 main.js
 scratch/
+.agents/
 data.json
 .DS_Store
 .env
