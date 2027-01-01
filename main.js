@@ -4,9 +4,11 @@ if you want to view the source, please visit the github repository of this plugi
 */
 
 "use strict";
+var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getProtoOf = Object.getPrototypeOf;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
 var __export = (target, all) => {
   for (var name in all)
@@ -20,6 +22,14 @@ var __copyProps = (to, from, except, desc) => {
   }
   return to;
 };
+var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+  // If the importer is in node compatibility mode or this is not an ESM
+  // file that has been converted to a CommonJS file using a Babel-
+  // compatible transform (i.e. "__esModule" has not been set), then set
+  // "default" to the CommonJS "module.exports" for node compatibility.
+  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+  mod
+));
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
 // src/main.ts
@@ -170,6 +180,272 @@ var IdleManager = class {
 // src/managers/ghost-manager.ts
 var import_obsidian = require("obsidian");
 
+// src/i18n/index.ts
+var obsidian = __toESM(require("obsidian"));
+
+// src/i18n/locales/en.ts
+var en = {
+  // Common labels & buttons
+  "common.vault": "Vault",
+  "common.save": "Save",
+  "common.cancel": "Cancel",
+  "common.confirm": "Confirm",
+  "common.add": "Add",
+  "common.edit": "Edit",
+  "common.remove": "Remove",
+  "common.setPassword": "Set Password",
+  "common.changePassword": "Change Password",
+  "common.hintPlaceholder": "Hint or custom message...",
+  // Target names used in password modal titles
+  "targets.masterPassword": "Master Password",
+  "targets.pathPassword": "Path Password",
+  "targets.unlockMenu": "Unlock Menu",
+  "targets.unlockMenuPassword": "Unlock Menu Password",
+  // Command palette commands
+  "commands.lockVault": "Lock vault now",
+  "commands.lockCurrentFolder": "Lock current folder",
+  "commands.unlockPath": "Unlock hidden/locked path",
+  // Notices
+  "notices.intruderAlert": "\u{1F6A8} Security Alert: {{count}} failed unlock attempt(s) detected.",
+  "notices.unlockedWithRecoveryCode": "\u{1F513} Unlocked using Recovery Code (Global Skeleton Key).",
+  "notices.noRecoveryCodeConfigured": "No Recovery Code is configured. Set one up in StoneGate settings.",
+  "notices.lockoutBypassedWithRecoveryCode": "\u{1F513} Lockout bypassed using Recovery Code.",
+  "notices.unlockMenuPasswordCorrupted": "Unlock Menu password data is corrupted. Please reset it in StoneGate settings.",
+  "notices.masterPasswordCorrupted": "Master Password data is corrupted. Please fix or reset it in data.json.",
+  "notices.recoveryCodeRemoved": "Recovery Code removed successfully.",
+  "notices.recoveryCodeCopied": "Recovery code copied to clipboard!",
+  "notices.recoveryCodeCopyFailed": "Could not copy automatically. Please select and copy the code manually.",
+  "notices.invalidRecoveryCode": "\u274C Invalid Recovery Code.",
+  "notices.pathUnlocked": 'Unlocked "{{name}}".',
+  // Lock screen overlay
+  "overlay.passwordPlaceholder": "Enter password",
+  "overlay.unlockButton": "Unlock",
+  "overlay.useRecoveryCode": "Use Recovery Code",
+  "overlay.corruptedPasswordError": "Stored password data is corrupted. Use your Recovery Code or repair data.json.",
+  "overlay.incorrectPassword": "Incorrect password",
+  "overlay.lockedOutForSeconds": "Locked out for {{seconds}} seconds",
+  "overlay.attemptsCounter": "{{attempts}} / {{max}} attempts",
+  // Password validation
+  "validation.passwordTooShort": "Password must be at least 4 characters.",
+  "validation.passwordTooLong": "Password must be at most {{max}} characters.",
+  "validation.passwordInvalidChars": "Password must contain only printable ASCII characters (at least 4 characters).",
+  // Settings headings
+  "settings.headings.core": "Core",
+  "settings.headings.masterPassword": "Master Password",
+  "settings.headings.protectedPaths": "Protected Paths",
+  "settings.headings.behavior": "Behavior",
+  "settings.headings.ghostModeAndCommands": "Ghost Mode & Commands",
+  "settings.headings.security": "Security",
+  "settings.headings.appearance": "Appearance",
+  // Settings: Core
+  "settings.core.enableName": "Enable StoneGate",
+  "settings.core.enableDesc": "Turn on lock screen protection",
+  // Settings: Master Password
+  "settings.masterPassword.passwordName": "Password",
+  "settings.masterPassword.passwordDesc": "Used to unlock your vault and folders",
+  "settings.masterPassword.passwordCorruptedDesc": "Warning: stored Master Password hash/salt is incomplete. Use your Recovery Code or repair data.json.",
+  "settings.masterPassword.hintName": "Master Password Hint",
+  "settings.masterPassword.hintDesc": "Optional hint shown on the lock screen for paths using the Master Password",
+  "settings.masterPassword.showHintName": "Show Master Password Hint",
+  "settings.masterPassword.showHintDesc": "Display the Master Password hint on the lock screen",
+  // Settings: Protected Paths
+  "settings.protectedPaths.addName": "Add Protected Path",
+  "settings.protectedPaths.addDesc": "Select a folder, file, or the whole vault to protect.",
+  "settings.protectedPaths.addButton": "Add Path",
+  "settings.protectedPaths.neverAutoLock": "Never auto-lock on idle",
+  "settings.protectedPaths.timeoutMinutes": "{{minutes}} min timeout",
+  "settings.protectedPaths.hasOwnPasswordBadge": "\u{1F511} Has own password",
+  "settings.protectedPaths.ghostModeBadge": "\u{1F47B} Ghost Mode",
+  // Settings: Behavior
+  "settings.behavior.lockOnStartupName": "Lock on Startup",
+  "settings.behavior.lockOnStartupDesc": "Require password immediately when opening Obsidian",
+  "settings.behavior.lockOnBlurName": "Lock when Obsidian loses focus",
+  "settings.behavior.lockOnBlurDesc": "Lock immediately when the window loses focus.",
+  "settings.behavior.lockOnBlurNote": "Note: opening another app (including screenshot tools) also counts as losing focus, so with this enabled \u2014 especially with a Blur Grace Period of 0 \u2014 taking a screenshot can immediately lock your vault.",
+  "settings.behavior.blurGracePeriodName": "Blur Grace Period (seconds)",
+  "settings.behavior.blurGracePeriodDesc": "Time in seconds to wait before locking after focus loss (0 = immediate)",
+  "settings.behavior.maxFailedAttemptsName": "Max Failed Attempts",
+  "settings.behavior.maxFailedAttemptsDesc": "0 = unlimited",
+  "settings.behavior.lockoutDurationName": "Lockout Duration (seconds)",
+  "settings.behavior.intruderAlertName": "Intruder Alert",
+  "settings.behavior.intruderAlertDesc": "Show a notice upon unlocking if there were failed attempts",
+  // Settings: Ghost Mode & Commands
+  "settings.ghostMode.keepHiddenName": "Keep Ghost Mode paths hidden on regular unlock",
+  "settings.ghostMode.keepHiddenDesc": "When enabled, unlocking the vault or a regular protected path with the Master Password will not automatically reveal Ghost Mode paths. They stay hidden until explicitly unlocked.",
+  "settings.ghostMode.unlockMenuPasswordName": "Unlock Menu Access Password",
+  "settings.ghostMode.unlockMenuPasswordDesc": "Used to access the command palette list of hidden/locked paths",
+  "settings.ghostMode.unlockMenuPasswordCorruptedDesc": "Warning: stored Unlock Menu password data is corrupted. Please remove or reset it.",
+  "settings.ghostMode.directUnlockName": "Unlock Menu skips second password",
+  "settings.ghostMode.directUnlockDesc": "When an Unlock Menu Access Password is set, selecting a path without its own custom password unlocks it immediately without asking for the Master Password again.",
+  "settings.ghostMode.directUnlockNote": "Security note: anyone who knows the Unlock Menu password will be able to unlock those paths, so use a strong password. Paths with their own custom password will still ask for it.",
+  "settings.ghostMode.directUnlockInactive": "(Inactive until an Unlock Menu Access Password is set.)",
+  "settings.ghostMode.unlockMenuHintName": "Unlock Menu Password Hint",
+  "settings.ghostMode.unlockMenuHintDesc": "Hint shown when the Unlock Menu password is requested",
+  // Settings: Security
+  "settings.security.recoveryCodeName": "Recovery Code (Global Skeleton Key)",
+  "settings.security.recoveryCodeDesc": "A 6-character recovery code that can bypass and unlock any path if you forget your password.",
+  "settings.security.recoveryCodeConfiguredDesc": "A recovery code is configured. You can use it to bypass lock screens. (For security, only the hash is stored; the code cannot be shown again).",
+  "settings.security.removeRecoveryCodeButton": "Remove Recovery Code",
+  "settings.security.generateRecoveryCodeButton": "Generate Recovery Code",
+  // Settings: Appearance
+  "settings.appearance.showTitleName": "Show StoneGate Title",
+  "settings.appearance.showTitleDesc": "Show the 'StoneGate' app name at the top of the lock screen",
+  "settings.appearance.customTitleName": "Custom Lock Screen Title",
+  "settings.appearance.customTitleDesc": "Custom text to show at the top of the lock screen (defaults to 'StoneGate')",
+  "settings.appearance.customBackgroundName": "Custom Background URL/Path",
+  "settings.appearance.customBackgroundDesc": "URL or local path to a custom background image. You can use an external URL (http/https), or a local file from the vault (simply type the file name or use the path in the vault).",
+  "settings.appearance.backgroundBlurName": "Background Blur Amount",
+  "settings.appearance.backgroundBlurDesc": "How blurred the custom background image appears on the lock screen (min 2px, max 10px).",
+  // Modals: Password & Confirm Password
+  "modals.password.changeTitle": "Change {{target}}",
+  "modals.password.setTitle": "Set {{target}}",
+  "modals.password.currentPasswordPlaceholder": "Current Password",
+  "modals.password.newPasswordPlaceholder": "New Password",
+  "modals.password.confirmPasswordPlaceholder": "Confirm Password",
+  "modals.password.corruptedError": "Stored password data is corrupted and cannot be verified.",
+  "modals.password.mismatchError": "Passwords do not match.",
+  "modals.password.currentIncorrectError": "Current password is incorrect.",
+  "modals.confirmPassword.title": "Confirm {{target}}",
+  "modals.confirmPassword.description": "Please enter the password to continue.",
+  "modals.confirmPassword.passwordPlaceholder": "Password",
+  "modals.confirmPassword.incorrectError": "Incorrect password.",
+  // Modals: Add / Edit Protected Path
+  "modals.path.addTitle": "Add Protected Path",
+  "modals.path.editTitle": "Edit Protected Path",
+  "modals.path.pathLabel": "Folder or file path (e.g. Secret, Notes/todo.md, or / for entire vault)",
+  "modals.path.pathPlaceholder": "Path...",
+  "modals.path.pathPrefix": "Path: ",
+  "modals.path.vaultRootOption": "Vault (/)",
+  "modals.path.friendlyLabelOptional": "Friendly Label (optional)",
+  "modals.path.friendlyLabel": "Friendly Label",
+  "modals.path.friendlyLabelPlaceholder": "My Secrets",
+  "modals.path.labelPlaceholder": "Label",
+  "modals.path.timeoutLabel": "Timeout in Minutes (0 = never auto-lock; decimals allowed, e.g., 0.5 = 30s)",
+  "modals.path.timeoutPlaceholderAdd": "Minutes (0 = never, 0.5 = 30s, 3 = 3min)",
+  "modals.path.timeoutPlaceholderEdit": "Minutes (0 = never)",
+  "modals.path.enableGhostMode": "Enable Ghost Mode (Hide this path from File Explorer)",
+  "modals.path.enableGhostModeRootDisabled": "Enable Ghost Mode (Not available for Vault root)",
+  "modals.path.showInUnlockMenu": "Show in Unlock Menu",
+  "modals.path.showInUnlockMenuDesc": "If enabled, this path will be listed in the Unlock Menu. Note: Paths with Ghost Mode enabled are ALWAYS listed.",
+  "modals.path.setPasswordOptionalButton": "Set Password for this path (optional)",
+  "modals.path.passwordSetButton": "Path password set \u2713",
+  "modals.path.changePathPasswordButton": "Change Path Password",
+  "modals.path.setPathPasswordButton": "Set Path Password",
+  "modals.path.removePathPasswordButton": "Remove Path Password",
+  "modals.path.passwordHintOptional": "Password Hint (optional)",
+  "modals.path.passwordHint": "Password Hint",
+  "modals.path.showHintOnLockScreen": "Show hint on lock screen",
+  "modals.path.emptyPathError": "Path cannot be empty.",
+  "modals.path.invalidTimeoutError": "Timeout must be 0 or a positive number.",
+  "modals.path.duplicatePathError": "Path is already protected.",
+  // Modals: Recovery Code Display & Bypass
+  "modals.recoveryDisplay.title": "\u{1F511} Secure Recovery Code Generated",
+  "modals.recoveryDisplay.description": "This recovery code acts as a Global Skeleton Key. It can bypass and unlock any locked folder or the vault itself if you forget your password.",
+  "modals.recoveryDisplay.warningTitle": "\u26A0\uFE0F IMPORTANT WARNING:",
+  "modals.recoveryDisplay.warningText": "Write this code down or save it in a secure password manager. For security reasons, the code is hashed before saving, and it CANNOT be shown or recovered again once you close this window.",
+  "modals.recoveryDisplay.copyButton": "Copy Code",
+  "modals.recoveryDisplay.copiedButton": "Copied!",
+  "modals.recoveryDisplay.doneButton": "Done / I Saved It",
+  "modals.recoveryBypass.title": "\u{1F511} Emergency Recovery Bypass",
+  "modals.recoveryBypass.description": "You are currently locked out. Enter your 6-character Recovery Code to immediately bypass the lockout and unlock.",
+  "modals.recoveryBypass.submitButton": "Use Recovery Code",
+  "modals.recoveryBypass.verifyingButton": "Verifying\u2026",
+  "modals.recoveryBypass.missingOrCorruptedError": "Recovery Code data is missing or corrupted.",
+  "modals.recoveryBypass.emptyCodeError": "Please enter your Recovery Code.",
+  "modals.recoveryBypass.corruptedVerifyError": "Recovery Code data is corrupted and cannot be verified.",
+  "modals.recoveryBypass.invalidCodeError": "Invalid Recovery Code. Please check and try again.",
+  // Modals: Unlock Path Menu
+  "modals.unlockPath.placeholder": "Search for a locked path to unlock..."
+};
+
+// src/i18n/index.ts
+var LOCALES = {
+  en
+};
+var localeOverride = null;
+function normalizeLocaleTag(raw) {
+  return raw.trim().replace(/_/g, "-").toLowerCase();
+}
+function detectObsidianLocale() {
+  var _a, _b, _c, _d;
+  const maybeGetLanguage = obsidian.getLanguage;
+  if (typeof maybeGetLanguage === "function") {
+    try {
+      const lang = maybeGetLanguage();
+      if (typeof lang === "string" && lang.trim().length > 0) {
+        return lang;
+      }
+    } catch (e) {
+    }
+  }
+  try {
+    if (typeof window !== "undefined" && typeof ((_a = window.localStorage) == null ? void 0 : _a.getItem) === "function") {
+      const stored = window.localStorage.getItem("language");
+      if (typeof stored === "string" && stored.trim().length > 0) {
+        return stored;
+      }
+    }
+  } catch (e) {
+  }
+  try {
+    const obsidianMoment = obsidian.moment;
+    const winMoment = typeof window !== "undefined" ? window.moment : void 0;
+    const momentLocale = (_d = (_b = obsidianMoment == null ? void 0 : obsidianMoment.locale) == null ? void 0 : _b.call(obsidianMoment)) != null ? _d : (_c = winMoment == null ? void 0 : winMoment.locale) == null ? void 0 : _c.call(winMoment);
+    if (typeof momentLocale === "string" && momentLocale.trim().length > 0) {
+      return momentLocale;
+    }
+  } catch (e) {
+  }
+  return "en";
+}
+function resolveLocale(rawLocale, localesMap = LOCALES) {
+  if (!rawLocale || typeof rawLocale !== "string") {
+    return "en";
+  }
+  const normalized = normalizeLocaleTag(rawLocale);
+  if (!normalized) {
+    return "en";
+  }
+  const normalizedKeys = /* @__PURE__ */ new Map();
+  for (const key of Object.keys(localesMap)) {
+    normalizedKeys.set(normalizeLocaleTag(key), key);
+  }
+  const exact = normalizedKeys.get(normalized);
+  if (exact) {
+    return exact;
+  }
+  const base = normalized.split("-")[0];
+  if (base) {
+    const baseMatch = normalizedKeys.get(base);
+    if (baseMatch) {
+      return baseMatch;
+    }
+  }
+  return "en";
+}
+function interpolate(template, params) {
+  if (!params) {
+    return template;
+  }
+  return template.replace(/\{\{(\w+)\}\}/g, (match, token) => {
+    if (Object.prototype.hasOwnProperty.call(params, token)) {
+      return String(params[token]);
+    }
+    return match;
+  });
+}
+function translate(key, params, rawLocale, localesMap = LOCALES) {
+  var _a;
+  const resolved = resolveLocale((_a = rawLocale != null ? rawLocale : localeOverride) != null ? _a : detectObsidianLocale(), localesMap);
+  const dict = localesMap[resolved];
+  const candidate = dict == null ? void 0 : dict[key];
+  const template = typeof candidate === "string" && candidate.length > 0 ? candidate : en[key];
+  return interpolate(template, params);
+}
+function t(key, params) {
+  return translate(key, params);
+}
+
 // src/utils/paths.ts
 var MAX_PASSWORD_LENGTH = 256;
 var BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
@@ -232,15 +508,15 @@ function escapeCssUrl(url) {
 }
 function validatePasswordInput(password) {
   if (!password || password.length < 4) {
-    return "Password must be at least 4 characters.";
+    return t("validation.passwordTooShort");
   }
   if (password.length > MAX_PASSWORD_LENGTH) {
-    return `Password must be at most ${MAX_PASSWORD_LENGTH} characters.`;
+    return t("validation.passwordTooLong", { max: MAX_PASSWORD_LENGTH });
   }
   for (let i = 0; i < password.length; i++) {
     const code = password.charCodeAt(i);
     if (code < 32 || code > 126) {
-      return "Password must contain only printable ASCII characters (at least 4 characters).";
+      return t("validation.passwordInvalidChars");
     }
   }
   return null;
@@ -633,36 +909,36 @@ var RecoveryCodeDisplayModal = class extends import_obsidian2.Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.createEl("h2", { text: "\u{1F511} Secure Recovery Code Generated", cls: "sg-modal-title" });
+    contentEl.createEl("h2", { text: t("modals.recoveryDisplay.title"), cls: "sg-modal-title" });
     const desc = contentEl.createEl("p", {
-      text: "This recovery code acts as a Global Skeleton Key. It can bypass and unlock any locked folder or the vault itself if you forget your password.",
+      text: t("modals.recoveryDisplay.description"),
       cls: "sg-modal-desc"
     });
     desc.addClass("sg-display-desc");
     const warningBox = contentEl.createDiv("sg-warning-box sg-display-warning-box");
-    warningBox.createEl("strong", { text: "\u26A0\uFE0F IMPORTANT WARNING:", cls: "sg-display-warning-title" });
+    warningBox.createEl("strong", { text: t("modals.recoveryDisplay.warningTitle"), cls: "sg-display-warning-title" });
     warningBox.createEl("span", {
-      text: "Write this code down or save it in a secure password manager. For security reasons, the code is hashed before saving, and it CANNOT be shown or recovered again once you close this window.",
+      text: t("modals.recoveryDisplay.warningText"),
       cls: "sg-display-warning-text"
     });
     const codeContainer = contentEl.createDiv("sg-recovery-code-container sg-display-code-container");
     codeContainer.createEl("div", { text: this.code, cls: "sg-display-code-el" });
     const buttonRow = contentEl.createDiv("sg-button-row sg-display-button-row");
-    const copyBtn = buttonRow.createEl("button", { text: "Copy Code", cls: "mod-cta" });
+    const copyBtn = buttonRow.createEl("button", { text: t("modals.recoveryDisplay.copyButton"), cls: "mod-cta" });
     copyBtn.addEventListener("click", () => {
       void (async () => {
         try {
           await navigator.clipboard.writeText(this.code);
-          new import_obsidian2.Notice("Recovery code copied to clipboard!");
-          copyBtn.setText("Copied!");
-          window.setTimeout(() => copyBtn.setText("Copy Code"), 2e3);
+          new import_obsidian2.Notice(t("notices.recoveryCodeCopied"));
+          copyBtn.setText(t("modals.recoveryDisplay.copiedButton"));
+          window.setTimeout(() => copyBtn.setText(t("modals.recoveryDisplay.copyButton")), 2e3);
         } catch (err) {
           console.error("StoneGate: failed to copy recovery code to clipboard", err);
-          new import_obsidian2.Notice("Could not copy automatically. Please select and copy the code manually.");
+          new import_obsidian2.Notice(t("notices.recoveryCodeCopyFailed"));
         }
       })();
     });
-    const closeBtn = buttonRow.createEl("button", { text: "Done / I Saved It" });
+    const closeBtn = buttonRow.createEl("button", { text: t("modals.recoveryDisplay.doneButton") });
     closeBtn.addEventListener("click", () => {
       this.close();
     });
@@ -691,9 +967,9 @@ var RecoveryBypassModal = class extends import_obsidian2.Modal {
     });
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.createEl("h2", { text: "\u{1F511} Emergency Recovery Bypass" });
+    contentEl.createEl("h2", { text: t("modals.recoveryBypass.title") });
     contentEl.createEl("p", {
-      text: "You are currently locked out. Enter your 6-character Recovery Code to immediately bypass the lockout and unlock.",
+      text: t("modals.recoveryBypass.description"),
       cls: "sg-recovery-desc"
     });
     const inputWrapper = contentEl.createDiv("sg-recovery-input-wrapper");
@@ -715,24 +991,24 @@ var RecoveryBypassModal = class extends import_obsidian2.Modal {
     });
     const errorEl = contentEl.createDiv("sg-recovery-error");
     const btnRow = contentEl.createDiv("sg-recovery-btn-row");
-    const cancelBtn = btnRow.createEl("button", { text: "Cancel" });
-    const unlockBtn = btnRow.createEl("button", { text: "Use Recovery Code", cls: "mod-cta" });
+    const cancelBtn = btnRow.createEl("button", { text: t("common.cancel") });
+    const unlockBtn = btnRow.createEl("button", { text: t("modals.recoveryBypass.submitButton"), cls: "mod-cta" });
     const attempt = async () => {
       if (this.isSubmitting || this.settled || this.isClosed)
         return;
       errorEl.textContent = "";
       if (!hasValidCredential(this.settings.recoveryCodeHash, this.settings.recoveryCodeSalt)) {
-        errorEl.textContent = "Recovery Code data is missing or corrupted.";
+        errorEl.textContent = t("modals.recoveryBypass.missingOrCorruptedError");
         return;
       }
       const code = input.value.trim().toUpperCase();
       if (!code) {
-        errorEl.textContent = "Please enter your Recovery Code.";
+        errorEl.textContent = t("modals.recoveryBypass.emptyCodeError");
         return;
       }
       this.isSubmitting = true;
       unlockBtn.disabled = true;
-      unlockBtn.textContent = "Verifying\u2026";
+      unlockBtn.textContent = t("modals.recoveryBypass.verifyingButton");
       try {
         let isMatch = false;
         try {
@@ -744,7 +1020,7 @@ var RecoveryBypassModal = class extends import_obsidian2.Modal {
         } catch (err) {
           console.error("StoneGate: recovery code verification failed", err);
           if (!this.isClosed && !this.settled) {
-            errorEl.textContent = "Recovery Code data is corrupted and cannot be verified.";
+            errorEl.textContent = t("modals.recoveryBypass.corruptedVerifyError");
           }
           return;
         }
@@ -755,15 +1031,15 @@ var RecoveryBypassModal = class extends import_obsidian2.Modal {
           this.close();
           this.onResult(true);
         } else {
-          errorEl.textContent = "Invalid Recovery Code. Please check and try again.";
+          errorEl.textContent = t("modals.recoveryBypass.invalidCodeError");
           input.value = "";
-          new import_obsidian2.Notice("\u274C Invalid Recovery Code.", 4e3);
+          new import_obsidian2.Notice(t("notices.invalidRecoveryCode"), 4e3);
         }
       } finally {
         this.isSubmitting = false;
         if (!this.settled && !this.isClosed) {
           unlockBtn.disabled = false;
-          unlockBtn.textContent = "Use Recovery Code";
+          unlockBtn.textContent = t("modals.recoveryBypass.submitButton");
         }
       }
     };
@@ -806,6 +1082,7 @@ var LockOverlay = class {
     this.counterEl = null;
     this.lockoutEl = null;
     this.recoveryBypassEl = null;
+    this.recoveryLinkEl = null;
     this.appNameEl = null;
     this.titleEl = null;
     this.hintEl = null;
@@ -935,7 +1212,7 @@ var LockOverlay = class {
     this.inputEl = inputWrapper.createEl("input", {
       type: "password",
       cls: "sg-input",
-      attr: { placeholder: "Enter password" }
+      attr: { placeholder: t("overlay.passwordPlaceholder") }
     });
     const eyeToggle = inputWrapper.createEl("button", { cls: "sg-eye-toggle" });
     (0, import_obsidian3.setIcon)(eyeToggle, "eye");
@@ -952,7 +1229,7 @@ var LockOverlay = class {
     });
     this.hintEl = card.createDiv("sg-hint");
     this.submitBtnEl = card.createEl("button", {
-      text: "Unlock",
+      text: t("overlay.unlockButton"),
       cls: "mod-cta sg-submit-btn"
     });
     this.errorEl = card.createDiv("sg-error");
@@ -960,11 +1237,11 @@ var LockOverlay = class {
     this.lockoutEl = card.createDiv("sg-lockout");
     this.recoveryBypassEl = card.createDiv("sg-recovery-bypass");
     this.recoveryBypassEl.hide();
-    const recoveryLink = this.recoveryBypassEl.createEl("a", {
-      text: "Use Recovery Code",
+    this.recoveryLinkEl = this.recoveryBypassEl.createEl("a", {
+      text: t("overlay.useRecoveryCode"),
       cls: "sg-recovery-link"
     });
-    recoveryLink.addEventListener("click", (e) => {
+    this.recoveryLinkEl.addEventListener("click", (e) => {
       e.preventDefault();
       this.openRecoveryBypassModal();
     });
@@ -1077,7 +1354,18 @@ var LockOverlay = class {
     } else {
       this.appNameEl.hide();
     }
-    this.titleEl.textContent = `${path.label || path.path || "Vault"}`;
+    const isRoot = isRootPath(path.path);
+    const displayLabel = path.label && !(isRoot && path.label === "Vault") ? path.label : isRoot ? t("common.vault") : path.path;
+    this.titleEl.textContent = displayLabel;
+    if (this.submitBtnEl) {
+      this.submitBtnEl.textContent = t("overlay.unlockButton");
+    }
+    if (this.recoveryLinkEl) {
+      this.recoveryLinkEl.textContent = t("overlay.useRecoveryCode");
+    }
+    if (this.inputEl) {
+      this.inputEl.placeholder = t("overlay.passwordPlaceholder");
+    }
     let hintText = "";
     const usesOwnPassword = Boolean(path.passwordHash || path.passwordSalt);
     if (path.showHint && path.passwordHint) {
@@ -1178,7 +1466,7 @@ var LockOverlay = class {
   async handleSuccessfulUnlock() {
     if (this.settings.intruderAlert && this.settings.totalIntruderAttempts > 0) {
       new import_obsidian3.Notice(
-        `\u{1F6A8} Security Alert: ${this.settings.totalIntruderAttempts} failed unlock attempt(s) detected.`,
+        t("notices.intruderAlert", { count: this.settings.totalIntruderAttempts }),
         1e4
       );
     }
@@ -1233,7 +1521,7 @@ var LockOverlay = class {
           try {
             isMatch = await verifyPassword(upperGuess, this.settings.recoveryCodeHash, this.settings.recoveryCodeSalt);
             if (isMatch) {
-              new import_obsidian3.Notice("\u{1F513} Unlocked using Recovery Code (Global Skeleton Key).", 5e3);
+              new import_obsidian3.Notice(t("notices.unlockedWithRecoveryCode"), 5e3);
             }
           } catch (err) {
             console.error("StoneGate: recovery code verification failed", err);
@@ -1247,12 +1535,12 @@ var LockOverlay = class {
         return;
       }
       if (credential.status === "corrupted" || verificationFailed) {
-        this.errorEl.textContent = "Stored password data is corrupted. Use your Recovery Code or repair data.json.";
+        this.errorEl.textContent = t("overlay.corruptedPasswordError");
         return;
       }
       this.settings.failedAttempts++;
       this.settings.totalIntruderAttempts++;
-      this.errorEl.textContent = "Incorrect password";
+      this.errorEl.textContent = t("overlay.incorrectPassword");
       this.inputEl.classList.remove("sg-shake");
       void this.inputEl.offsetWidth;
       this.inputEl.classList.add("sg-shake");
@@ -1281,14 +1569,14 @@ var LockOverlay = class {
     if (this.isRecoveryPromptOpen)
       return;
     if (!hasValidCredential(this.settings.recoveryCodeHash, this.settings.recoveryCodeSalt)) {
-      new import_obsidian3.Notice("No Recovery Code is configured. Set one up in StoneGate settings.", 6e3);
+      new import_obsidian3.Notice(t("notices.noRecoveryCodeConfigured"), 6e3);
       return;
     }
     this.isRecoveryPromptOpen = true;
     new RecoveryBypassModal(this.app, this.settings, (verified) => {
       void (async () => {
         if (verified && this.isShowing) {
-          new import_obsidian3.Notice("\u{1F513} Lockout bypassed using Recovery Code.", 5e3);
+          new import_obsidian3.Notice(t("notices.lockoutBypassedWithRecoveryCode"), 5e3);
           await this.handleSuccessfulUnlock();
         }
       })();
@@ -1306,7 +1594,7 @@ var LockOverlay = class {
       this.errorEl.textContent = "";
       this.counterEl.textContent = "";
       const secondsLeft = Math.ceil((this.settings.lockoutUntil - Date.now()) / 1e3);
-      this.lockoutEl.textContent = `Locked out for ${secondsLeft} seconds`;
+      this.lockoutEl.textContent = t("overlay.lockedOutForSeconds", { seconds: secondsLeft });
       if (hasRecovery) {
         this.recoveryBypassEl.show();
       }
@@ -1324,7 +1612,10 @@ var LockOverlay = class {
         this.recoveryBypassEl.hide();
       }
       if (this.settings.maxFailedAttempts > 0 && this.settings.failedAttempts > 0) {
-        this.counterEl.textContent = `${this.settings.failedAttempts} / ${this.settings.maxFailedAttempts} attempts`;
+        this.counterEl.textContent = t("overlay.attemptsCounter", {
+          attempts: this.settings.failedAttempts,
+          max: this.settings.maxFailedAttempts
+        });
       } else {
         this.counterEl.textContent = "";
       }
@@ -1418,15 +1709,17 @@ var PasswordModal = class extends import_obsidian4.Modal {
     const { contentEl } = this;
     contentEl.empty();
     const hasExisting = Boolean(this.targetHash || this.targetSalt);
-    contentEl.createEl("h2", { text: hasExisting ? `Change ${this.targetName}` : `Set ${this.targetName}` });
+    contentEl.createEl("h2", {
+      text: hasExisting ? t("modals.password.changeTitle", { target: this.targetName }) : t("modals.password.setTitle", { target: this.targetName })
+    });
     let currentInput;
     if (hasExisting) {
-      currentInput = createInputWithEye(contentEl, "Current Password");
+      currentInput = createInputWithEye(contentEl, t("modals.password.currentPasswordPlaceholder"));
     }
-    const newPasswordInput = createInputWithEye(contentEl, "New Password");
-    const confirmPasswordInput = createInputWithEye(contentEl, "Confirm Password");
+    const newPasswordInput = createInputWithEye(contentEl, t("modals.password.newPasswordPlaceholder"));
+    const confirmPasswordInput = createInputWithEye(contentEl, t("modals.password.confirmPasswordPlaceholder"));
     const errorEl = contentEl.createDiv("sg-error");
-    const submitBtn = contentEl.createEl("button", { text: "Save", cls: "mod-cta sg-modal-submit-btn" });
+    const submitBtn = contentEl.createEl("button", { text: t("common.save"), cls: "mod-cta sg-modal-submit-btn" });
     const submit = async () => {
       if (this.isSubmitting || this.settled || this.isClosed)
         return;
@@ -1436,7 +1729,7 @@ var PasswordModal = class extends import_obsidian4.Modal {
       }
       if (hasExisting) {
         if (hasCorruptedCredential(this.targetHash, this.targetSalt)) {
-          errorEl.textContent = "Stored password data is corrupted and cannot be verified.";
+          errorEl.textContent = t("modals.password.corruptedError");
           return;
         }
       }
@@ -1448,7 +1741,7 @@ var PasswordModal = class extends import_obsidian4.Modal {
         return;
       }
       if (p1 !== p2) {
-        errorEl.textContent = "Passwords do not match.";
+        errorEl.textContent = t("modals.password.mismatchError");
         return;
       }
       this.isSubmitting = true;
@@ -1461,14 +1754,14 @@ var PasswordModal = class extends import_obsidian4.Modal {
           } catch (err) {
             console.error("StoneGate: password verification failed", err);
             if (!this.isClosed && !this.settled) {
-              errorEl.textContent = "Stored password data is corrupted and cannot be verified.";
+              errorEl.textContent = t("modals.password.corruptedError");
             }
             return;
           }
           if (this.isClosed || this.settled)
             return;
           if (!isMatch) {
-            errorEl.textContent = "Current password is incorrect.";
+            errorEl.textContent = t("modals.password.currentIncorrectError");
             currentInput.value = "";
             currentInput.setCssStyles({ borderColor: "#e05555" });
             return;
@@ -1538,15 +1831,15 @@ var ConfirmPasswordModal = class extends import_obsidian4.Modal {
     this.isClosed = false;
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.createEl("h2", { text: `Confirm ${this.targetName}` });
-    contentEl.createEl("p", { text: "Please enter the password to continue." });
-    const input = createInputWithEye(contentEl, "Password");
+    contentEl.createEl("h2", { text: t("modals.confirmPassword.title", { target: this.targetName }) });
+    contentEl.createEl("p", { text: t("modals.confirmPassword.description") });
+    const input = createInputWithEye(contentEl, t("modals.confirmPassword.passwordPlaceholder"));
     if (this.hint) {
       const hintEl = contentEl.createDiv("sg-hint");
       hintEl.textContent = this.hint;
     }
     const errorEl = contentEl.createDiv("sg-error");
-    const submitBtn = contentEl.createEl("button", { text: "Confirm", cls: "mod-cta sg-modal-submit-btn" });
+    const submitBtn = contentEl.createEl("button", { text: t("common.confirm"), cls: "mod-cta sg-modal-submit-btn" });
     const submit = async () => {
       if (this.isSubmitting || this.settled || this.isClosed)
         return;
@@ -1556,7 +1849,7 @@ var ConfirmPasswordModal = class extends import_obsidian4.Modal {
       const effectiveHash = hasExplicitTarget ? this.targetHash : normalizeNonEmptyString(this.plugin.settings.passwordHash);
       const effectiveSalt = hasExplicitTarget ? this.targetSalt : normalizeNonEmptyString(this.plugin.settings.passwordSalt);
       if (hasCorruptedCredential(effectiveHash, effectiveSalt)) {
-        errorEl.textContent = "Stored password data is corrupted and cannot be verified.";
+        errorEl.textContent = t("modals.password.corruptedError");
         return;
       }
       if (!effectiveHash && !effectiveSalt) {
@@ -1574,7 +1867,7 @@ var ConfirmPasswordModal = class extends import_obsidian4.Modal {
         } catch (err) {
           console.error("StoneGate: confirm password verification failed", err);
           if (!this.isClosed && !this.settled) {
-            errorEl.textContent = "Stored password data is corrupted and cannot be verified.";
+            errorEl.textContent = t("modals.password.corruptedError");
           }
           return;
         }
@@ -1585,7 +1878,7 @@ var ConfirmPasswordModal = class extends import_obsidian4.Modal {
           this.onSubmit(true);
           this.close();
         } else {
-          errorEl.textContent = "Incorrect password.";
+          errorEl.textContent = t("modals.confirmPassword.incorrectError");
           input.value = "";
           input.setCssStyles({ borderColor: "#e05555" });
         }
@@ -1632,10 +1925,10 @@ var AddPathModal = class extends import_obsidian5.Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.createEl("h2", { text: "Add Protected Path" });
+    contentEl.createEl("h2", { text: t("modals.path.addTitle") });
     const pathWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    pathWrapper.createEl("label", { text: "Folder or file path (e.g. Secret, Notes/todo.md, or / for entire vault)" });
-    const pathInput = pathWrapper.createEl("input", { type: "text", attr: { placeholder: "Path..." } });
+    pathWrapper.createEl("label", { text: t("modals.path.pathLabel") });
+    const pathInput = pathWrapper.createEl("input", { type: "text", attr: { placeholder: t("modals.path.pathPlaceholder") } });
     const dropdown = pathWrapper.createDiv("sg-autocomplete-dropdown");
     dropdown.hide();
     const allEntries = [
@@ -1665,7 +1958,7 @@ var AddPathModal = class extends import_obsidian5.Modal {
       const rawQuery = pathInput.value.toLowerCase().trim();
       const query = rawQuery.replace(/^\/+/, "");
       const matches = allEntries.filter((entry) => {
-        const searchableText = entry.path === "/" ? "vault /" : entry.path.toLowerCase();
+        const searchableText = entry.path === "/" ? `${t("common.vault").toLowerCase()} vault /` : entry.path.toLowerCase();
         return searchableText.includes(query) || rawQuery.length > 0 && searchableText.includes(rawQuery);
       }).slice(0, 8);
       currentMatches = matches;
@@ -1676,7 +1969,7 @@ var AddPathModal = class extends import_obsidian5.Modal {
           const item = dropdown.createDiv({ cls: "sg-autocomplete-item" });
           const iconSpan = item.createSpan({ cls: "sg-path-type-icon" });
           (0, import_obsidian5.setIcon)(iconSpan, match.type === "vault" ? "home" : match.type === "folder" ? "folder" : "file");
-          item.createSpan({ text: match.path === "/" ? "Vault (/)" : match.path });
+          item.createSpan({ text: match.path === "/" ? t("modals.path.vaultRootOption") : match.path });
           item.addEventListener("click", () => {
             pathInput.value = match.path;
             dropdown.hide();
@@ -1730,15 +2023,15 @@ var AddPathModal = class extends import_obsidian5.Modal {
       }
     });
     const labelWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    labelWrapper.createEl("label", { text: "Friendly Label (optional)" });
-    const labelInput = labelWrapper.createEl("input", { type: "text", attr: { placeholder: "My Secrets" } });
+    labelWrapper.createEl("label", { text: t("modals.path.friendlyLabelOptional") });
+    const labelInput = labelWrapper.createEl("input", { type: "text", attr: { placeholder: t("modals.path.friendlyLabelPlaceholder") } });
     const timeoutWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    timeoutWrapper.createEl("label", { text: "Timeout in Minutes (0 = never auto-lock; decimals allowed, e.g., 0.5 = 30s)" });
-    const timeoutInput = timeoutWrapper.createEl("input", { type: "number", attr: { placeholder: "Minutes (0 = never, 0.5 = 30s, 3 = 3min)", step: "any", min: "0" } });
+    timeoutWrapper.createEl("label", { text: t("modals.path.timeoutLabel") });
+    const timeoutInput = timeoutWrapper.createEl("input", { type: "number", attr: { placeholder: t("modals.path.timeoutPlaceholderAdd"), step: "any", min: "0" } });
     timeoutInput.value = "3";
     const ghostWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-flex-row" });
     const ghostToggle = ghostWrapper.createEl("input", { type: "checkbox" });
-    const ghostLabel = ghostWrapper.createEl("span", { text: "Enable Ghost Mode (Hide this path from File Explorer)" });
+    const ghostLabel = ghostWrapper.createEl("span", { text: t("modals.path.enableGhostMode") });
     ghostLabel.addEventListener("click", () => {
       if (!ghostToggle.disabled) {
         ghostToggle.click();
@@ -1746,14 +2039,14 @@ var AddPathModal = class extends import_obsidian5.Modal {
     });
     const menuWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-flex-row" });
     const menuToggle = menuWrapper.createEl("input", { type: "checkbox" });
-    const menuLabel = menuWrapper.createEl("span", { text: "Show in Unlock Menu" });
+    const menuLabel = menuWrapper.createEl("span", { text: t("modals.path.showInUnlockMenu") });
     menuLabel.addEventListener("click", () => {
       if (!menuToggle.disabled) {
         menuToggle.click();
       }
     });
     contentEl.createEl("p", {
-      text: "If enabled, this path will be listed in the Unlock Menu. Note: Paths with Ghost Mode enabled are ALWAYS listed.",
+      text: t("modals.path.showInUnlockMenuDesc"),
       cls: "sg-modal-desc-small"
     });
     ghostToggle.addEventListener("change", () => {
@@ -1766,36 +2059,36 @@ var AddPathModal = class extends import_obsidian5.Modal {
     });
     let tempHash = void 0;
     let tempSalt = void 0;
-    const pwdBtn = contentEl.createEl("button", { text: "Set Password for this path (optional)", cls: "sg-path-password-btn" });
+    const pwdBtn = contentEl.createEl("button", { text: t("modals.path.setPasswordOptionalButton"), cls: "sg-path-password-btn" });
     pwdBtn.addEventListener("click", () => {
-      new PasswordModal(this.app, this.plugin, void 0, void 0, "Path Password", (success, hash, salt) => {
+      new PasswordModal(this.app, this.plugin, void 0, void 0, t("targets.pathPassword"), (success, hash, salt) => {
         if (success && hash && salt) {
           tempHash = hash;
           tempSalt = salt;
-          pwdBtn.textContent = "Path password set \u2713";
+          pwdBtn.textContent = t("modals.path.passwordSetButton");
         }
       }).open();
     });
     const hintWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    hintWrapper.createEl("label", { text: "Password Hint (optional)" });
-    const hintInput = hintWrapper.createEl("input", { type: "text", attr: { placeholder: "Hint or custom message..." } });
+    hintWrapper.createEl("label", { text: t("modals.path.passwordHintOptional") });
+    const hintInput = hintWrapper.createEl("input", { type: "text", attr: { placeholder: t("common.hintPlaceholder") } });
     const toggleWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-flex-row" });
     const showHintToggle = toggleWrapper.createEl("input", { type: "checkbox" });
-    const showHintLabel = toggleWrapper.createEl("span", { text: "Show hint on lock screen" });
+    const showHintLabel = toggleWrapper.createEl("span", { text: t("modals.path.showHintOnLockScreen") });
     showHintLabel.addEventListener("click", () => showHintToggle.click());
     const errorEl = contentEl.createDiv("sg-error");
-    const submitBtn = contentEl.createEl("button", { text: "Add", cls: "mod-cta sg-modal-submit-btn" });
+    const submitBtn = contentEl.createEl("button", { text: t("common.add"), cls: "mod-cta sg-modal-submit-btn" });
     const submit = async () => {
       errorEl.textContent = "";
       const rawPathVal = pathInput.value.trim();
       const labelVal = labelInput.value.trim();
       const timeoutVal = parseFloat(timeoutInput.value);
       if (!rawPathVal) {
-        errorEl.textContent = "Path cannot be empty.";
+        errorEl.textContent = t("modals.path.emptyPathError");
         return;
       }
       if (isNaN(timeoutVal) || timeoutVal < 0) {
-        errorEl.textContent = "Timeout must be 0 or a positive number.";
+        errorEl.textContent = t("modals.path.invalidTimeoutError");
         return;
       }
       const normalized = normalizeProtectedPath(rawPathVal);
@@ -1803,7 +2096,7 @@ var AddPathModal = class extends import_obsidian5.Modal {
       const existingFile = isRoot ? null : this.app.vault.getAbstractFileByPath(normalized);
       const canonicalPath = existingFile ? normalizeProtectedPath(existingFile.path) : normalized;
       if (this.plugin.settings.protectedPaths.some((p) => normalizeProtectedPath(p.path) === canonicalPath)) {
-        errorEl.textContent = "Path is already protected.";
+        errorEl.textContent = t("modals.path.duplicatePathError");
         return;
       }
       const enableGhostMode = isRoot ? false : ghostToggle.checked;
@@ -1862,29 +2155,29 @@ var EditPathModal = class extends import_obsidian5.Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.createEl("h2", { text: "Edit Protected Path" });
+    contentEl.createEl("h2", { text: t("modals.path.editTitle") });
     const isRoot = isRootPath(this.pathObj.path);
     const abstractFile = isRoot ? null : this.app.vault.getAbstractFileByPath(this.pathObj.path);
     const iconName = isRoot ? "home" : abstractFile instanceof import_obsidian5.TFolder ? "folder" : abstractFile instanceof import_obsidian5.TFile ? "file" : "help-circle";
     const pathLine = contentEl.createEl("p");
-    pathLine.createSpan({ text: "Path: " });
+    pathLine.createSpan({ text: t("modals.path.pathPrefix") });
     const iconSpan = pathLine.createSpan({ cls: "sg-path-type-icon" });
     (0, import_obsidian5.setIcon)(iconSpan, iconName);
-    pathLine.createSpan({ text: isRoot ? "Vault (/)" : this.pathObj.path });
+    pathLine.createSpan({ text: isRoot ? t("modals.path.vaultRootOption") : this.pathObj.path });
     const labelWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    labelWrapper.createEl("label", { text: "Friendly Label" });
-    const labelInput = labelWrapper.createEl("input", { type: "text", attr: { placeholder: "Label" } });
+    labelWrapper.createEl("label", { text: t("modals.path.friendlyLabel") });
+    const labelInput = labelWrapper.createEl("input", { type: "text", attr: { placeholder: t("modals.path.labelPlaceholder") } });
     labelInput.value = this.pathObj.label || "";
     const timeoutWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    timeoutWrapper.createEl("label", { text: "Timeout in Minutes (0 = never auto-lock; decimals allowed, e.g., 0.5 = 30s)" });
-    const timeoutInput = timeoutWrapper.createEl("input", { type: "number", attr: { placeholder: "Minutes (0 = never)", step: "any", min: "0" } });
+    timeoutWrapper.createEl("label", { text: t("modals.path.timeoutLabel") });
+    const timeoutInput = timeoutWrapper.createEl("input", { type: "number", attr: { placeholder: t("modals.path.timeoutPlaceholderEdit"), step: "any", min: "0" } });
     timeoutInput.value = String(this.pathObj.timeoutMinutes);
     const ghostWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-flex-row" });
     const ghostToggle = ghostWrapper.createEl("input", { type: "checkbox" });
     ghostToggle.checked = !isRoot && !!this.pathObj.enableGhostMode;
     ghostToggle.disabled = isRoot;
     const ghostLabel = ghostWrapper.createEl("span", {
-      text: isRoot ? "Enable Ghost Mode (Not available for Vault root)" : "Enable Ghost Mode (Hide this path from File Explorer)"
+      text: isRoot ? t("modals.path.enableGhostModeRootDisabled") : t("modals.path.enableGhostMode")
     });
     ghostLabel.addEventListener("click", () => {
       if (!ghostToggle.disabled) {
@@ -1894,14 +2187,14 @@ var EditPathModal = class extends import_obsidian5.Modal {
     const menuWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-flex-row" });
     const menuToggle = menuWrapper.createEl("input", { type: "checkbox" });
     menuToggle.checked = !!this.pathObj.showInUnlockMenu;
-    const menuLabel = menuWrapper.createEl("span", { text: "Show in Unlock Menu" });
+    const menuLabel = menuWrapper.createEl("span", { text: t("modals.path.showInUnlockMenu") });
     menuLabel.addEventListener("click", () => {
       if (!menuToggle.disabled) {
         menuToggle.click();
       }
     });
     contentEl.createEl("p", {
-      text: "If enabled, this path will be listed in the Unlock Menu. Note: Paths with Ghost Mode enabled are ALWAYS listed.",
+      text: t("modals.path.showInUnlockMenuDesc"),
       cls: "sg-modal-desc-small"
     });
     if (ghostToggle.checked) {
@@ -1918,9 +2211,11 @@ var EditPathModal = class extends import_obsidian5.Modal {
     });
     const pwdControls = contentEl.createDiv("sg-modal-button-row-left");
     const hasPathPassword = Boolean(this.pathObj.passwordHash || this.pathObj.passwordSalt);
-    const pwdBtn = pwdControls.createEl("button", { text: hasPathPassword ? "Change Path Password" : "Set Path Password" });
+    const pwdBtn = pwdControls.createEl("button", {
+      text: hasPathPassword ? t("modals.path.changePathPasswordButton") : t("modals.path.setPathPasswordButton")
+    });
     pwdBtn.addEventListener("click", () => {
-      new PasswordModal(this.app, this.plugin, this.pathObj.passwordHash, this.pathObj.passwordSalt, "Path Password", (success, hash, salt) => {
+      new PasswordModal(this.app, this.plugin, this.pathObj.passwordHash, this.pathObj.passwordSalt, t("targets.pathPassword"), (success, hash, salt) => {
         void (async () => {
           if (success && hash && salt) {
             this.pathObj.passwordHash = hash;
@@ -1934,11 +2229,11 @@ var EditPathModal = class extends import_obsidian5.Modal {
     });
     if (hasPathPassword) {
       const pathPwdCorrupted = hasCorruptedCredential(this.pathObj.passwordHash, this.pathObj.passwordSalt);
-      const rmPwdBtn = pwdControls.createEl("button", { text: "Remove Path Password", cls: "mod-warning" });
+      const rmPwdBtn = pwdControls.createEl("button", { text: t("modals.path.removePathPasswordButton"), cls: "mod-warning" });
       rmPwdBtn.addEventListener("click", () => {
         const confirmHash = pathPwdCorrupted ? void 0 : this.pathObj.passwordHash;
         const confirmSalt = pathPwdCorrupted ? void 0 : this.pathObj.passwordSalt;
-        const confirmLabel = pathPwdCorrupted ? "Master Password" : "Path Password";
+        const confirmLabel = pathPwdCorrupted ? t("targets.masterPassword") : t("targets.pathPassword");
         new ConfirmPasswordModal(this.app, this.plugin, confirmHash, confirmSalt, confirmLabel, (success) => {
           void (async () => {
             if (success) {
@@ -1953,24 +2248,24 @@ var EditPathModal = class extends import_obsidian5.Modal {
       });
     }
     const hintWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    hintWrapper.createEl("label", { text: "Password Hint" });
-    const hintInput = hintWrapper.createEl("input", { type: "text", attr: { placeholder: "Hint or custom message..." } });
+    hintWrapper.createEl("label", { text: t("modals.path.passwordHint") });
+    const hintInput = hintWrapper.createEl("input", { type: "text", attr: { placeholder: t("common.hintPlaceholder") } });
     hintInput.value = this.pathObj.passwordHint || "";
     const toggleWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-flex-row" });
     const showHintToggle = toggleWrapper.createEl("input", { type: "checkbox" });
     showHintToggle.checked = this.pathObj.showHint;
-    const showHintLabel = toggleWrapper.createEl("span", { text: "Show hint on lock screen" });
+    const showHintLabel = toggleWrapper.createEl("span", { text: t("modals.path.showHintOnLockScreen") });
     showHintLabel.addEventListener("click", () => showHintToggle.click());
     const errorEl = contentEl.createDiv("sg-error");
     const controls = contentEl.createDiv("sg-modal-button-row-right");
-    const submitBtn = controls.createEl("button", { text: "Save", cls: "mod-cta" });
-    const cancelBtn = controls.createEl("button", { text: "Cancel" });
+    const submitBtn = controls.createEl("button", { text: t("common.save"), cls: "mod-cta" });
+    const cancelBtn = controls.createEl("button", { text: t("common.cancel") });
     const submit = async () => {
       errorEl.textContent = "";
       const labelVal = labelInput.value.trim();
       const timeoutVal = parseFloat(timeoutInput.value);
       if (isNaN(timeoutVal) || timeoutVal < 0) {
-        errorEl.textContent = "Timeout must be 0 or a positive number.";
+        errorEl.textContent = t("modals.path.invalidTimeoutError");
         return;
       }
       this.pathObj.label = labelVal || void 0;
@@ -2046,8 +2341,8 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
     this.plugin.lockManager.setSettingsOpen(true);
     const { containerEl } = this;
     containerEl.empty();
-    new import_obsidian7.Setting(containerEl).setName("Core").setHeading();
-    new import_obsidian7.Setting(containerEl).setName("Enable StoneGate").setDesc("Turn on lock screen protection").addToggle((toggle) => {
+    new import_obsidian7.Setting(containerEl).setName(t("settings.headings.core")).setHeading();
+    new import_obsidian7.Setting(containerEl).setName(t("settings.core.enableName")).setDesc(t("settings.core.enableDesc")).addToggle((toggle) => {
       let isSyncing = false;
       toggle.setValue(this.plugin.settings.enabled).onChange((value) => {
         void (async () => {
@@ -2064,7 +2359,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
                 this.plugin.settings.passwordSalt
               );
               if (masterCorrupted2) {
-                new import_obsidian7.Notice("Master Password data is corrupted. Please fix or reset it in data.json.", 6e3);
+                new import_obsidian7.Notice(t("notices.masterPasswordCorrupted"), 6e3);
                 isSyncing = true;
                 toggle.setValue(false);
                 isSyncing = false;
@@ -2074,7 +2369,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
                 isSyncing = true;
                 toggle.setValue(false);
                 isSyncing = false;
-                new PasswordModal(this.app, this.plugin, void 0, void 0, "Master Password", (success, hash, salt) => {
+                new PasswordModal(this.app, this.plugin, void 0, void 0, t("targets.masterPassword"), (success, hash, salt) => {
                   void (async () => {
                     try {
                       if (success && hash && salt) {
@@ -2101,7 +2396,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
               isSyncing = true;
               toggle.setValue(true);
               isSyncing = false;
-              new ConfirmPasswordModal(this.app, this.plugin, this.plugin.settings.passwordHash, this.plugin.settings.passwordSalt, "Master Password", (success) => {
+              new ConfirmPasswordModal(this.app, this.plugin, this.plugin.settings.passwordHash, this.plugin.settings.passwordSalt, t("targets.masterPassword"), (success) => {
                 void (async () => {
                   try {
                     if (success) {
@@ -2129,19 +2424,19 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         })();
       });
     });
-    new import_obsidian7.Setting(containerEl).setName("Master Password").setHeading();
+    new import_obsidian7.Setting(containerEl).setName(t("settings.headings.masterPassword")).setHeading();
     const hasMasterAny = Boolean(this.plugin.settings.passwordHash || this.plugin.settings.passwordSalt);
     const masterCorrupted = hasCorruptedCredential(
       this.plugin.settings.passwordHash,
       this.plugin.settings.passwordSalt
     );
-    const passwordSetting = new import_obsidian7.Setting(containerEl).setName("Password").setDesc(
-      masterCorrupted ? "Warning: stored Master Password hash/salt is incomplete. Use your Recovery Code or repair data.json." : "Used to unlock your vault and folders"
+    const passwordSetting = new import_obsidian7.Setting(containerEl).setName(t("settings.masterPassword.passwordName")).setDesc(
+      masterCorrupted ? t("settings.masterPassword.passwordCorruptedDesc") : t("settings.masterPassword.passwordDesc")
     );
     if (hasMasterAny) {
       passwordSetting.addButton(
-        (btn) => btn.setButtonText("Change Password").onClick(() => {
-          new PasswordModal(this.app, this.plugin, this.plugin.settings.passwordHash, this.plugin.settings.passwordSalt, "Master Password", (success, hash, salt) => {
+        (btn) => btn.setButtonText(t("common.changePassword")).onClick(() => {
+          new PasswordModal(this.app, this.plugin, this.plugin.settings.passwordHash, this.plugin.settings.passwordSalt, t("targets.masterPassword"), (success, hash, salt) => {
             void (async () => {
               if (success && hash && salt) {
                 this.plugin.settings.passwordHash = hash;
@@ -2154,7 +2449,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         })
       ).addButton((btn) => {
         var _a;
-        btn.setButtonText("Remove");
+        btn.setButtonText(t("common.remove"));
         const dBtn = btn;
         if (typeof dBtn.setDestructive === "function") {
           dBtn.setDestructive();
@@ -2162,7 +2457,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
           (_a = dBtn["setWarning"]) == null ? void 0 : _a.call(dBtn);
         }
         btn.onClick(() => {
-          new ConfirmPasswordModal(this.app, this.plugin, this.plugin.settings.passwordHash, this.plugin.settings.passwordSalt, "Master Password", (success) => {
+          new ConfirmPasswordModal(this.app, this.plugin, this.plugin.settings.passwordHash, this.plugin.settings.passwordSalt, t("targets.masterPassword"), (success) => {
             void (async () => {
               if (success) {
                 this.plugin.settings.passwordHash = void 0;
@@ -2177,8 +2472,8 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
       });
     } else {
       passwordSetting.addButton(
-        (btn) => btn.setButtonText("Set Password").setCta().onClick(() => {
-          new PasswordModal(this.app, this.plugin, void 0, void 0, "Master Password", (success, hash, salt) => {
+        (btn) => btn.setButtonText(t("common.setPassword")).setCta().onClick(() => {
+          new PasswordModal(this.app, this.plugin, void 0, void 0, t("targets.masterPassword"), (success, hash, salt) => {
             void (async () => {
               if (success && hash && salt) {
                 this.plugin.settings.passwordHash = hash;
@@ -2191,21 +2486,21 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         })
       );
     }
-    new import_obsidian7.Setting(containerEl).setName("Master Password Hint").setDesc("Optional hint shown on the lock screen for paths using the Master Password").addText(
-      (text) => text.setPlaceholder("Hint or custom message...").setValue(this.plugin.settings.passwordHint || "").onChange((value) => {
+    new import_obsidian7.Setting(containerEl).setName(t("settings.masterPassword.hintName")).setDesc(t("settings.masterPassword.hintDesc")).addText(
+      (text) => text.setPlaceholder(t("common.hintPlaceholder")).setValue(this.plugin.settings.passwordHint || "").onChange((value) => {
         this.plugin.settings.passwordHint = value.trim() || void 0;
         void this.plugin.saveSettings();
       })
     );
-    new import_obsidian7.Setting(containerEl).setName("Show Master Password Hint").setDesc("Display the Master Password hint on the lock screen").addToggle(
+    new import_obsidian7.Setting(containerEl).setName(t("settings.masterPassword.showHintName")).setDesc(t("settings.masterPassword.showHintDesc")).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.showMasterHint).onChange((value) => {
         this.plugin.settings.showMasterHint = value;
         void this.plugin.saveSettings();
       })
     );
-    new import_obsidian7.Setting(containerEl).setName("Protected Paths").setHeading();
-    new import_obsidian7.Setting(containerEl).setName("Add Protected Path").setDesc("Select a folder, file, or the whole vault to protect.").addButton(
-      (btn) => btn.setButtonText("Add Path").setCta().onClick(() => {
+    new import_obsidian7.Setting(containerEl).setName(t("settings.headings.protectedPaths")).setHeading();
+    new import_obsidian7.Setting(containerEl).setName(t("settings.protectedPaths.addName")).setDesc(t("settings.protectedPaths.addDesc")).addButton(
+      (btn) => btn.setButtonText(t("settings.protectedPaths.addButton")).setCta().onClick(() => {
         new AddPathModal(this.app, this.plugin, () => this.display()).open();
       })
     );
@@ -2218,17 +2513,18 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
       setting.nameEl.empty();
       const iconSpan = setting.nameEl.createSpan({ cls: "sg-path-type-icon" });
       (0, import_obsidian7.setIcon)(iconSpan, iconName);
-      setting.nameEl.createSpan({ text: isRoot ? "Vault" : path.path });
-      const timeoutLabel = path.timeoutMinutes <= 0 ? "Never auto-lock on idle" : `${path.timeoutMinutes} min timeout`;
+      setting.nameEl.createSpan({ text: isRoot ? t("common.vault") : path.path });
+      const timeoutLabel = path.timeoutMinutes <= 0 ? t("settings.protectedPaths.neverAutoLock") : t("settings.protectedPaths.timeoutMinutes", { minutes: path.timeoutMinutes });
+      const localizedLabel = path.label ? isRoot && path.label === "Vault" ? t("common.vault") : path.label : void 0;
       const descParts = [
-        ...path.label ? [path.label] : [],
+        ...localizedLabel ? [localizedLabel] : [],
         timeoutLabel,
-        ...path.passwordHash || path.passwordSalt ? ["\u{1F511} Has own password"] : [],
-        ...path.enableGhostMode ? ["\u{1F47B} Ghost Mode"] : []
+        ...path.passwordHash || path.passwordSalt ? [t("settings.protectedPaths.hasOwnPasswordBadge")] : [],
+        ...path.enableGhostMode ? [t("settings.protectedPaths.ghostModeBadge")] : []
       ];
       const pathId = path.id;
       setting.setDesc(descParts.join(" | ")).addButton(
-        (btn) => btn.setButtonText("Edit").onClick(() => {
+        (btn) => btn.setButtonText(t("common.edit")).onClick(() => {
           const livePath = this.plugin.settings.protectedPaths.find((p) => p.id === pathId);
           if (livePath) {
             new EditPathModal(this.app, this.plugin, livePath, () => this.display()).open();
@@ -2237,7 +2533,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
       );
       if (!isRoot) {
         setting.addButton(
-          (btn) => btn.setButtonText("Remove").onClick(async () => {
+          (btn) => btn.setButtonText(t("common.remove")).onClick(async () => {
             this.plugin.settings.protectedPaths = this.plugin.settings.protectedPaths.filter((p) => p.id !== pathId);
             await this.plugin.saveSettings();
             this.display();
@@ -2245,26 +2541,26 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         );
       }
     }
-    new import_obsidian7.Setting(containerEl).setName("Behavior").setHeading();
-    new import_obsidian7.Setting(containerEl).setName("Lock on Startup").setDesc("Require password immediately when opening Obsidian").addToggle(
+    new import_obsidian7.Setting(containerEl).setName(t("settings.headings.behavior")).setHeading();
+    new import_obsidian7.Setting(containerEl).setName(t("settings.behavior.lockOnStartupName")).setDesc(t("settings.behavior.lockOnStartupDesc")).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.lockOnStartup).onChange((value) => {
         this.plugin.settings.lockOnStartup = value;
         void this.plugin.saveSettings();
       })
     );
     const blurDesc = new DocumentFragment();
-    blurDesc.createSpan({ text: "Lock immediately when the window loses focus." });
+    blurDesc.createSpan({ text: t("settings.behavior.lockOnBlurDesc") });
     blurDesc.createEl("br");
     blurDesc.createSpan({
-      text: "Note: opening another app (including screenshot tools) also counts as losing focus, so with this enabled \u2014 especially with a Blur Grace Period of 0 \u2014 taking a screenshot can immediately lock your vault."
+      text: t("settings.behavior.lockOnBlurNote")
     });
-    new import_obsidian7.Setting(containerEl).setName("Lock when Obsidian loses focus").setDesc(blurDesc).addToggle(
+    new import_obsidian7.Setting(containerEl).setName(t("settings.behavior.lockOnBlurName")).setDesc(blurDesc).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.lockOnBlur).onChange((value) => {
         this.plugin.settings.lockOnBlur = value;
         void this.plugin.saveSettings();
       })
     );
-    new import_obsidian7.Setting(containerEl).setName("Blur Grace Period (seconds)").setDesc("Time in seconds to wait before locking after focus loss (0 = immediate)").addText(
+    new import_obsidian7.Setting(containerEl).setName(t("settings.behavior.blurGracePeriodName")).setDesc(t("settings.behavior.blurGracePeriodDesc")).addText(
       (text) => text.setPlaceholder("3").setValue(String(this.plugin.settings.blurGracePeriodSeconds)).onChange((value) => {
         const num = parseInt(value, 10);
         if (!isNaN(num) && num >= 0) {
@@ -2273,7 +2569,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         }
       })
     );
-    new import_obsidian7.Setting(containerEl).setName("Max Failed Attempts").setDesc("0 = unlimited").addText(
+    new import_obsidian7.Setting(containerEl).setName(t("settings.behavior.maxFailedAttemptsName")).setDesc(t("settings.behavior.maxFailedAttemptsDesc")).addText(
       (text) => text.setPlaceholder("3").setValue(String(this.plugin.settings.maxFailedAttempts)).onChange((value) => {
         const num = parseInt(value, 10);
         if (!isNaN(num) && num >= 0) {
@@ -2282,7 +2578,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         }
       })
     );
-    new import_obsidian7.Setting(containerEl).setName("Lockout Duration (seconds)").addText(
+    new import_obsidian7.Setting(containerEl).setName(t("settings.behavior.lockoutDurationName")).addText(
       (text) => text.setPlaceholder("60").setValue(String(this.plugin.settings.lockoutDurationSeconds)).onChange((value) => {
         const num = parseInt(value, 10);
         if (!isNaN(num) && num >= 0) {
@@ -2291,14 +2587,14 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         }
       })
     );
-    new import_obsidian7.Setting(containerEl).setName("Intruder Alert").setDesc("Show a notice upon unlocking if there were failed attempts").addToggle(
+    new import_obsidian7.Setting(containerEl).setName(t("settings.behavior.intruderAlertName")).setDesc(t("settings.behavior.intruderAlertDesc")).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.intruderAlert).onChange((value) => {
         this.plugin.settings.intruderAlert = value;
         void this.plugin.saveSettings();
       })
     );
-    new import_obsidian7.Setting(containerEl).setName("Ghost Mode & Commands").setHeading();
-    new import_obsidian7.Setting(containerEl).setName("Keep Ghost Mode paths hidden on regular unlock").setDesc("When enabled, unlocking the vault or a regular protected path with the Master Password will not automatically reveal Ghost Mode paths. They stay hidden until explicitly unlocked.").addToggle(
+    new import_obsidian7.Setting(containerEl).setName(t("settings.headings.ghostModeAndCommands")).setHeading();
+    new import_obsidian7.Setting(containerEl).setName(t("settings.ghostMode.keepHiddenName")).setDesc(t("settings.ghostMode.keepHiddenDesc")).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.keepGhostPathsHiddenOnMasterUnlock).onChange((value) => {
         this.plugin.settings.keepGhostPathsHiddenOnMasterUnlock = value;
         void this.plugin.saveSettings();
@@ -2315,13 +2611,13 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
       this.plugin.settings.unlockMenuPasswordHash,
       this.plugin.settings.unlockMenuPasswordSalt
     );
-    const unlockMenuPwdSetting = new import_obsidian7.Setting(containerEl).setName("Unlock Menu Access Password").setDesc(
-      menuPwdCorrupted ? "Warning: stored Unlock Menu password data is corrupted. Please remove or reset it." : "Used to access the command palette list of hidden/locked paths"
+    const unlockMenuPwdSetting = new import_obsidian7.Setting(containerEl).setName(t("settings.ghostMode.unlockMenuPasswordName")).setDesc(
+      menuPwdCorrupted ? t("settings.ghostMode.unlockMenuPasswordCorruptedDesc") : t("settings.ghostMode.unlockMenuPasswordDesc")
     );
     if (hasMenuPwdAny) {
       unlockMenuPwdSetting.addButton(
-        (btn) => btn.setButtonText("Change Password").onClick(() => {
-          new PasswordModal(this.app, this.plugin, this.plugin.settings.unlockMenuPasswordHash, this.plugin.settings.unlockMenuPasswordSalt, "Unlock Menu Password", (success, hash, salt) => {
+        (btn) => btn.setButtonText(t("common.changePassword")).onClick(() => {
+          new PasswordModal(this.app, this.plugin, this.plugin.settings.unlockMenuPasswordHash, this.plugin.settings.unlockMenuPasswordSalt, t("targets.unlockMenuPassword"), (success, hash, salt) => {
             void (async () => {
               if (success && hash && salt) {
                 this.plugin.settings.unlockMenuPasswordHash = hash;
@@ -2334,7 +2630,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         })
       ).addButton((btn) => {
         var _a;
-        btn.setButtonText("Remove");
+        btn.setButtonText(t("common.remove"));
         const dBtn = btn;
         if (typeof dBtn.setDestructive === "function") {
           dBtn.setDestructive();
@@ -2343,7 +2639,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         }
         btn.onClick(() => {
           if (menuPwdCorrupted) {
-            new ConfirmPasswordModal(this.app, this.plugin, void 0, void 0, "Master Password", (success) => {
+            new ConfirmPasswordModal(this.app, this.plugin, void 0, void 0, t("targets.masterPassword"), (success) => {
               void (async () => {
                 if (success) {
                   this.plugin.settings.unlockMenuPasswordHash = void 0;
@@ -2355,7 +2651,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
             }).open();
             return;
           }
-          new ConfirmPasswordModal(this.app, this.plugin, this.plugin.settings.unlockMenuPasswordHash, this.plugin.settings.unlockMenuPasswordSalt, "Unlock Menu Password", (success) => {
+          new ConfirmPasswordModal(this.app, this.plugin, this.plugin.settings.unlockMenuPasswordHash, this.plugin.settings.unlockMenuPasswordSalt, t("targets.unlockMenuPassword"), (success) => {
             void (async () => {
               if (success) {
                 this.plugin.settings.unlockMenuPasswordHash = void 0;
@@ -2369,8 +2665,8 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
       });
     } else {
       unlockMenuPwdSetting.addButton(
-        (btn) => btn.setButtonText("Set Password").setCta().onClick(() => {
-          new PasswordModal(this.app, this.plugin, void 0, void 0, "Unlock Menu Password", (success, hash, salt) => {
+        (btn) => btn.setButtonText(t("common.setPassword")).setCta().onClick(() => {
+          new PasswordModal(this.app, this.plugin, void 0, void 0, t("targets.unlockMenuPassword"), (success, hash, salt) => {
             void (async () => {
               if (success && hash && salt) {
                 this.plugin.settings.unlockMenuPasswordHash = hash;
@@ -2385,36 +2681,36 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
     }
     const directUnlockDesc = new DocumentFragment();
     directUnlockDesc.createSpan({
-      text: "When an Unlock Menu Access Password is set, selecting a path without its own custom password unlocks it immediately without asking for the Master Password again."
+      text: t("settings.ghostMode.directUnlockDesc")
     });
     directUnlockDesc.createEl("br");
     directUnlockDesc.createSpan({
-      text: "Security note: anyone who knows the Unlock Menu password will be able to unlock those paths, so use a strong password. Paths with their own custom password will still ask for it."
+      text: t("settings.ghostMode.directUnlockNote")
     });
     if (!hasMenuPwd) {
       directUnlockDesc.createEl("br");
       directUnlockDesc.createSpan({
-        text: "(Inactive until an Unlock Menu Access Password is set.)"
+        text: t("settings.ghostMode.directUnlockInactive")
       });
     }
-    new import_obsidian7.Setting(containerEl).setName("Unlock Menu skips second password").setDesc(directUnlockDesc).addToggle(
+    new import_obsidian7.Setting(containerEl).setName(t("settings.ghostMode.directUnlockName")).setDesc(directUnlockDesc).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.unlockMenuDirectUnlock).onChange((value) => {
         this.plugin.settings.unlockMenuDirectUnlock = value;
         void this.plugin.saveSettings();
       })
     );
-    new import_obsidian7.Setting(containerEl).setName("Unlock Menu Password Hint").setDesc("Hint shown when the Unlock Menu password is requested").addText(
-      (text) => text.setPlaceholder("Hint or custom message...").setValue(this.plugin.settings.unlockMenuPasswordHint || "").onChange((value) => {
+    new import_obsidian7.Setting(containerEl).setName(t("settings.ghostMode.unlockMenuHintName")).setDesc(t("settings.ghostMode.unlockMenuHintDesc")).addText(
+      (text) => text.setPlaceholder(t("common.hintPlaceholder")).setValue(this.plugin.settings.unlockMenuPasswordHint || "").onChange((value) => {
         this.plugin.settings.unlockMenuPasswordHint = value.trim() || void 0;
         void this.plugin.saveSettings();
       })
     );
-    new import_obsidian7.Setting(containerEl).setName("Security").setHeading();
-    const recoverySetting = new import_obsidian7.Setting(containerEl).setName("Recovery Code (Global Skeleton Key)").setDesc("A 6-character recovery code that can bypass and unlock any path if you forget your password.");
+    new import_obsidian7.Setting(containerEl).setName(t("settings.headings.security")).setHeading();
+    const recoverySetting = new import_obsidian7.Setting(containerEl).setName(t("settings.security.recoveryCodeName")).setDesc(t("settings.security.recoveryCodeDesc"));
     if (hasValidCredential(this.plugin.settings.recoveryCodeHash, this.plugin.settings.recoveryCodeSalt)) {
-      recoverySetting.setDesc("A recovery code is configured. You can use it to bypass lock screens. (For security, only the hash is stored; the code cannot be shown again).").addButton((btn) => {
+      recoverySetting.setDesc(t("settings.security.recoveryCodeConfiguredDesc")).addButton((btn) => {
         var _a;
-        btn.setButtonText("Remove Recovery Code");
+        btn.setButtonText(t("settings.security.removeRecoveryCodeButton"));
         const dBtn = btn;
         if (typeof dBtn.setDestructive === "function") {
           dBtn.setDestructive();
@@ -2427,7 +2723,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
             this.plugin,
             void 0,
             void 0,
-            "Master Password",
+            t("targets.masterPassword"),
             (success) => {
               void (async () => {
                 if (success) {
@@ -2435,7 +2731,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
                   this.plugin.settings.recoveryCodeSalt = void 0;
                   await this.plugin.saveSettings();
                   this.display();
-                  new import_obsidian7.Notice("Recovery Code removed successfully.");
+                  new import_obsidian7.Notice(t("notices.recoveryCodeRemoved"));
                 }
               })();
             }
@@ -2444,13 +2740,13 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
       });
     } else {
       recoverySetting.addButton(
-        (btn) => btn.setButtonText("Generate Recovery Code").setCta().onClick(() => {
+        (btn) => btn.setButtonText(t("settings.security.generateRecoveryCodeButton")).setCta().onClick(() => {
           new ConfirmPasswordModal(
             this.app,
             this.plugin,
             void 0,
             void 0,
-            "Master Password",
+            t("targets.masterPassword"),
             (success) => {
               void (async () => {
                 if (success) {
@@ -2469,27 +2765,27 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         })
       );
     }
-    new import_obsidian7.Setting(containerEl).setName("Appearance").setHeading();
-    new import_obsidian7.Setting(containerEl).setName("Show StoneGate Title").setDesc("Show the 'StoneGate' app name at the top of the lock screen").addToggle(
+    new import_obsidian7.Setting(containerEl).setName(t("settings.headings.appearance")).setHeading();
+    new import_obsidian7.Setting(containerEl).setName(t("settings.appearance.showTitleName")).setDesc(t("settings.appearance.showTitleDesc")).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.showStoneGateTitle).onChange((value) => {
         this.plugin.settings.showStoneGateTitle = value;
         void this.plugin.saveSettings();
       })
     );
-    new import_obsidian7.Setting(containerEl).setName("Custom Lock Screen Title").setDesc("Custom text to show at the top of the lock screen (defaults to 'StoneGate')").addText(
+    new import_obsidian7.Setting(containerEl).setName(t("settings.appearance.customTitleName")).setDesc(t("settings.appearance.customTitleDesc")).addText(
       (text) => text.setPlaceholder("StoneGate").setValue(this.plugin.settings.customTitle || "").onChange((value) => {
         this.plugin.settings.customTitle = value.trim() || void 0;
         void this.plugin.saveSettings();
       })
     );
-    new import_obsidian7.Setting(containerEl).setName("Custom Background URL/Path").setDesc("URL or local path to a custom background image. You can use an external URL (http/https), or a local file from the vault (simply type the file name or use the path in the vault).").addText((text) => {
+    new import_obsidian7.Setting(containerEl).setName(t("settings.appearance.customBackgroundName")).setDesc(t("settings.appearance.customBackgroundDesc")).addText((text) => {
       text.setPlaceholder("https://example.com/image.jpg").setValue(this.plugin.settings.customBackgroundUrl || "").onChange((value) => {
         this.plugin.settings.customBackgroundUrl = value.trim();
         void this.plugin.saveSettings();
       });
       new ImagePathSuggest(this.app, text.inputEl);
     });
-    new import_obsidian7.Setting(containerEl).setName("Background Blur Amount").setDesc("How blurred the custom background image appears on the lock screen (min 2px, max 10px).").addSlider(
+    new import_obsidian7.Setting(containerEl).setName(t("settings.appearance.backgroundBlurName")).setDesc(t("settings.appearance.backgroundBlurDesc")).addSlider(
       (slider) => {
         var _a;
         return slider.setLimits(2, 10, 1).setValue((_a = this.plugin.settings.customBackgroundBlurPx) != null ? _a : 10).setDynamicTooltip().onChange((value) => {
@@ -2620,7 +2916,7 @@ var UnlockPathModal = class extends import_obsidian8.FuzzySuggestModal {
     super(app);
     this.plugin = plugin;
     this.authenticatedViaMenuPassword = authenticatedViaMenuPassword;
-    this.setPlaceholder("Search for a locked path to unlock...");
+    this.setPlaceholder(t("modals.unlockPath.placeholder"));
   }
   getItems() {
     return this.plugin.settings.protectedPaths.filter(
@@ -2634,7 +2930,7 @@ var UnlockPathModal = class extends import_obsidian8.FuzzySuggestModal {
     const hasCustomCredential = Boolean(item.passwordHash || item.passwordSalt);
     if (this.authenticatedViaMenuPassword && this.plugin.settings.unlockMenuDirectUnlock && !hasCustomCredential) {
       this.plugin.lockManager.unlockPathDirect(item.id);
-      new import_obsidian8.Notice(`Unlocked "${item.label || item.path}".`, 3e3);
+      new import_obsidian8.Notice(t("notices.pathUnlocked", { name: item.label || item.path }), 3e3);
       return;
     }
     this.plugin.lockManager.triggerLock(item.path);
@@ -2689,7 +2985,7 @@ var StoneGatePlugin = class extends import_obsidian9.Plugin {
     this.addSettingTab(new StoneGateSettingTab(this.app, this));
     this.addCommand({
       id: "lock-vault",
-      name: "Lock vault now",
+      name: t("commands.lockVault"),
       callback: () => {
         if (this.settings.enabled) {
           const defaultPath = this.lockManager.getRootPath();
@@ -2706,7 +3002,7 @@ var StoneGatePlugin = class extends import_obsidian9.Plugin {
     });
     this.addCommand({
       id: "lock-folder",
-      name: "Lock current folder",
+      name: t("commands.lockCurrentFolder"),
       callback: () => {
         const file = this.app.workspace.getActiveFile();
         if (file && this.settings.enabled) {
@@ -2720,7 +3016,7 @@ var StoneGatePlugin = class extends import_obsidian9.Plugin {
     });
     this.addCommand({
       id: "unlock-path",
-      name: "Unlock hidden/locked path",
+      name: t("commands.unlockPath"),
       callback: () => {
         if (!this.settings.enabled)
           return;
@@ -2728,10 +3024,7 @@ var StoneGatePlugin = class extends import_obsidian9.Plugin {
           this.settings.unlockMenuPasswordHash,
           this.settings.unlockMenuPasswordSalt
         )) {
-          new import_obsidian9.Notice(
-            "Unlock Menu password data is corrupted. Please reset it in StoneGate settings.",
-            6e3
-          );
+          new import_obsidian9.Notice(t("notices.unlockMenuPasswordCorrupted"), 6e3);
           return;
         }
         const openUnlockMenu = (authenticatedViaMenuPassword) => {
@@ -2746,7 +3039,7 @@ var StoneGatePlugin = class extends import_obsidian9.Plugin {
             this,
             this.settings.unlockMenuPasswordHash,
             this.settings.unlockMenuPasswordSalt,
-            "Unlock Menu",
+            t("targets.unlockMenu"),
             (success) => {
               if (success) {
                 openUnlockMenu(true);

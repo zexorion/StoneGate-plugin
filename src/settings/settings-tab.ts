@@ -6,6 +6,7 @@ import { AddPathModal, EditPathModal } from "../ui/modals/path-modals";
 import { RecoveryCodeDisplayModal } from "../ui/modals/recovery-modal";
 import { ImagePathSuggest } from "../ui/suggests/image-suggest";
 import { hasCorruptedCredential, hasValidCredential, isRootPath } from "../utils/paths";
+import { t } from "../i18n";
 
 interface DestructiveButton extends ButtonComponent {
   setDestructive?: () => this;
@@ -30,12 +31,12 @@ export class StoneGateSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
 
-    new Setting(containerEl).setName("Core").setHeading();
+    new Setting(containerEl).setName(t("settings.headings.core")).setHeading();
 
     // --- Protection Enable/Disable ---
     new Setting(containerEl)
-      .setName("Enable StoneGate")
-      .setDesc("Turn on lock screen protection")
+      .setName(t("settings.core.enableName"))
+      .setDesc(t("settings.core.enableDesc"))
       .addToggle((toggle) => {
         let isSyncing = false;
         toggle
@@ -54,7 +55,7 @@ export class StoneGateSettingTab extends PluginSettingTab {
                     this.plugin.settings.passwordSalt
                   );
                   if (masterCorrupted) {
-                    new Notice("Master Password data is corrupted. Please fix or reset it in data.json.", 6000);
+                    new Notice(t("notices.masterPasswordCorrupted"), 6000);
                     isSyncing = true;
                     toggle.setValue(false);
                     isSyncing = false;
@@ -65,7 +66,7 @@ export class StoneGateSettingTab extends PluginSettingTab {
                     isSyncing = true;
                     toggle.setValue(false);
                     isSyncing = false;
-                    new PasswordModal(this.app, this.plugin, undefined, undefined, "Master Password", (success, hash, salt) => {
+                    new PasswordModal(this.app, this.plugin, undefined, undefined, t("targets.masterPassword"), (success, hash, salt) => {
                       void (async () => {
                         try {
                           if (success && hash && salt) {
@@ -93,7 +94,7 @@ export class StoneGateSettingTab extends PluginSettingTab {
                   isSyncing = true;
                   toggle.setValue(true);
                   isSyncing = false;
-                  new ConfirmPasswordModal(this.app, this.plugin, this.plugin.settings.passwordHash, this.plugin.settings.passwordSalt, "Master Password", (success) => {
+                  new ConfirmPasswordModal(this.app, this.plugin, this.plugin.settings.passwordHash, this.plugin.settings.passwordSalt, t("targets.masterPassword"), (success) => {
                     void (async () => {
                       try {
                         if (success) {
@@ -122,7 +123,7 @@ export class StoneGateSettingTab extends PluginSettingTab {
           });
       });
 
-    new Setting(containerEl).setName("Master Password").setHeading();
+    new Setting(containerEl).setName(t("settings.headings.masterPassword")).setHeading();
 
     const hasMasterAny = Boolean(this.plugin.settings.passwordHash || this.plugin.settings.passwordSalt);
     const masterCorrupted = hasCorruptedCredential(
@@ -131,20 +132,20 @@ export class StoneGateSettingTab extends PluginSettingTab {
     );
 
     const passwordSetting = new Setting(containerEl)
-      .setName("Password")
+      .setName(t("settings.masterPassword.passwordName"))
       .setDesc(
         masterCorrupted
-          ? "Warning: stored Master Password hash/salt is incomplete. Use your Recovery Code or repair data.json."
-          : "Used to unlock your vault and folders"
+          ? t("settings.masterPassword.passwordCorruptedDesc")
+          : t("settings.masterPassword.passwordDesc")
       );
 
     if (hasMasterAny) {
       passwordSetting
         .addButton((btn) =>
           btn
-            .setButtonText("Change Password")
+            .setButtonText(t("common.changePassword"))
             .onClick(() => {
-              new PasswordModal(this.app, this.plugin, this.plugin.settings.passwordHash, this.plugin.settings.passwordSalt, "Master Password", (success, hash, salt) => {
+              new PasswordModal(this.app, this.plugin, this.plugin.settings.passwordHash, this.plugin.settings.passwordSalt, t("targets.masterPassword"), (success, hash, salt) => {
                 void (async () => {
                   if (success && hash && salt) {
                     this.plugin.settings.passwordHash = hash;
@@ -157,7 +158,7 @@ export class StoneGateSettingTab extends PluginSettingTab {
             })
         )
         .addButton((btn) => {
-          btn.setButtonText("Remove");
+          btn.setButtonText(t("common.remove"));
           const dBtn = btn as DestructiveButton;
           if (typeof dBtn.setDestructive === "function") {
             dBtn.setDestructive();
@@ -165,7 +166,7 @@ export class StoneGateSettingTab extends PluginSettingTab {
             dBtn["setWarning"]?.();
           }
           btn.onClick(() => {
-            new ConfirmPasswordModal(this.app, this.plugin, this.plugin.settings.passwordHash, this.plugin.settings.passwordSalt, "Master Password", (success) => {
+            new ConfirmPasswordModal(this.app, this.plugin, this.plugin.settings.passwordHash, this.plugin.settings.passwordSalt, t("targets.masterPassword"), (success) => {
               void (async () => {
                 if (success) {
                   this.plugin.settings.passwordHash = undefined;
@@ -181,10 +182,10 @@ export class StoneGateSettingTab extends PluginSettingTab {
     } else {
       passwordSetting.addButton((btn) =>
         btn
-          .setButtonText("Set Password")
+          .setButtonText(t("common.setPassword"))
           .setCta()
           .onClick(() => {
-            new PasswordModal(this.app, this.plugin, undefined, undefined, "Master Password", (success, hash, salt) => {
+            new PasswordModal(this.app, this.plugin, undefined, undefined, t("targets.masterPassword"), (success, hash, salt) => {
               void (async () => {
                 if (success && hash && salt) {
                   this.plugin.settings.passwordHash = hash;
@@ -199,11 +200,11 @@ export class StoneGateSettingTab extends PluginSettingTab {
     }
 
     new Setting(containerEl)
-      .setName("Master Password Hint")
-      .setDesc("Optional hint shown on the lock screen for paths using the Master Password")
+      .setName(t("settings.masterPassword.hintName"))
+      .setDesc(t("settings.masterPassword.hintDesc"))
       .addText((text) =>
         text
-          .setPlaceholder("Hint or custom message...")
+          .setPlaceholder(t("common.hintPlaceholder"))
           .setValue(this.plugin.settings.passwordHint || "")
           .onChange((value) => {
             this.plugin.settings.passwordHint = value.trim() || undefined;
@@ -212,8 +213,8 @@ export class StoneGateSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Show Master Password Hint")
-      .setDesc("Display the Master Password hint on the lock screen")
+      .setName(t("settings.masterPassword.showHintName"))
+      .setDesc(t("settings.masterPassword.showHintDesc"))
       .addToggle((toggle) =>
         toggle
           .setValue(this.plugin.settings.showMasterHint)
@@ -223,14 +224,14 @@ export class StoneGateSettingTab extends PluginSettingTab {
           })
       );
 
-    new Setting(containerEl).setName("Protected Paths").setHeading();
+    new Setting(containerEl).setName(t("settings.headings.protectedPaths")).setHeading();
 
     new Setting(containerEl)
-      .setName("Add Protected Path")
-      .setDesc("Select a folder, file, or the whole vault to protect.")
+      .setName(t("settings.protectedPaths.addName"))
+      .setDesc(t("settings.protectedPaths.addDesc"))
       .addButton((btn) =>
         btn
-          .setButtonText("Add Path")
+          .setButtonText(t("settings.protectedPaths.addButton"))
           .setCta()
           .onClick(() => {
             new AddPathModal(this.app, this.plugin, () => this.display()).open();
@@ -247,14 +248,19 @@ export class StoneGateSettingTab extends PluginSettingTab {
       setting.nameEl.empty();
       const iconSpan = setting.nameEl.createSpan({ cls: "sg-path-type-icon" });
       setIcon(iconSpan, iconName);
-      setting.nameEl.createSpan({ text: isRoot ? "Vault" : path.path });
+      setting.nameEl.createSpan({ text: isRoot ? t("common.vault") : path.path });
 
-      const timeoutLabel = path.timeoutMinutes <= 0 ? "Never auto-lock on idle" : `${path.timeoutMinutes} min timeout`;
+      const timeoutLabel = path.timeoutMinutes <= 0
+        ? t("settings.protectedPaths.neverAutoLock")
+        : t("settings.protectedPaths.timeoutMinutes", { minutes: path.timeoutMinutes });
+      const localizedLabel = path.label
+        ? (isRoot && path.label === "Vault" ? t("common.vault") : path.label)
+        : undefined;
       const descParts = [
-        ...(path.label ? [path.label] : []),
+        ...(localizedLabel ? [localizedLabel] : []),
         timeoutLabel,
-        ...(path.passwordHash || path.passwordSalt ? ["🔑 Has own password"] : []),
-        ...(path.enableGhostMode ? ["👻 Ghost Mode"] : []),
+        ...(path.passwordHash || path.passwordSalt ? [t("settings.protectedPaths.hasOwnPasswordBadge")] : []),
+        ...(path.enableGhostMode ? [t("settings.protectedPaths.ghostModeBadge")] : []),
       ];
 
       const pathId = path.id;
@@ -262,7 +268,7 @@ export class StoneGateSettingTab extends PluginSettingTab {
         .setDesc(descParts.join(" | "))
         .addButton((btn) =>
           btn
-            .setButtonText("Edit")
+            .setButtonText(t("common.edit"))
             .onClick(() => {
               const livePath = this.plugin.settings.protectedPaths.find((p) => p.id === pathId);
               if (livePath) {
@@ -275,7 +281,7 @@ export class StoneGateSettingTab extends PluginSettingTab {
       if (!isRoot) {
         setting.addButton((btn) =>
           btn
-            .setButtonText("Remove")
+            .setButtonText(t("common.remove"))
             .onClick(async () => {
               this.plugin.settings.protectedPaths = this.plugin.settings.protectedPaths.filter((p) => p.id !== pathId);
               await this.plugin.saveSettings();
@@ -285,11 +291,11 @@ export class StoneGateSettingTab extends PluginSettingTab {
       }
     }
 
-    new Setting(containerEl).setName("Behavior").setHeading();
+    new Setting(containerEl).setName(t("settings.headings.behavior")).setHeading();
 
     new Setting(containerEl)
-      .setName("Lock on Startup")
-      .setDesc("Require password immediately when opening Obsidian")
+      .setName(t("settings.behavior.lockOnStartupName"))
+      .setDesc(t("settings.behavior.lockOnStartupDesc"))
       .addToggle((toggle) =>
         toggle
           .setValue(this.plugin.settings.lockOnStartup)
@@ -300,14 +306,14 @@ export class StoneGateSettingTab extends PluginSettingTab {
       );
 
     const blurDesc = new DocumentFragment();
-    blurDesc.createSpan({ text: "Lock immediately when the window loses focus." });
+    blurDesc.createSpan({ text: t("settings.behavior.lockOnBlurDesc") });
     blurDesc.createEl("br");
     blurDesc.createSpan({
-      text: "Note: opening another app (including screenshot tools) also counts as losing focus, so with this enabled — especially with a Blur Grace Period of 0 — taking a screenshot can immediately lock your vault."
+      text: t("settings.behavior.lockOnBlurNote")
     });
 
     new Setting(containerEl)
-      .setName("Lock when Obsidian loses focus")
+      .setName(t("settings.behavior.lockOnBlurName"))
       .setDesc(blurDesc)
       .addToggle((toggle) =>
         toggle
@@ -319,8 +325,8 @@ export class StoneGateSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Blur Grace Period (seconds)")
-      .setDesc("Time in seconds to wait before locking after focus loss (0 = immediate)")
+      .setName(t("settings.behavior.blurGracePeriodName"))
+      .setDesc(t("settings.behavior.blurGracePeriodDesc"))
       .addText((text) =>
         text
           .setPlaceholder("3")
@@ -335,8 +341,8 @@ export class StoneGateSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Max Failed Attempts")
-      .setDesc("0 = unlimited")
+      .setName(t("settings.behavior.maxFailedAttemptsName"))
+      .setDesc(t("settings.behavior.maxFailedAttemptsDesc"))
       .addText((text) =>
         text
           .setPlaceholder("3")
@@ -351,7 +357,7 @@ export class StoneGateSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Lockout Duration (seconds)")
+      .setName(t("settings.behavior.lockoutDurationName"))
       .addText((text) =>
         text
           .setPlaceholder("60")
@@ -366,8 +372,8 @@ export class StoneGateSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Intruder Alert")
-      .setDesc("Show a notice upon unlocking if there were failed attempts")
+      .setName(t("settings.behavior.intruderAlertName"))
+      .setDesc(t("settings.behavior.intruderAlertDesc"))
       .addToggle((toggle) =>
         toggle
           .setValue(this.plugin.settings.intruderAlert)
@@ -377,11 +383,11 @@ export class StoneGateSettingTab extends PluginSettingTab {
           })
       );
 
-    new Setting(containerEl).setName("Ghost Mode & Commands").setHeading();
+    new Setting(containerEl).setName(t("settings.headings.ghostModeAndCommands")).setHeading();
 
     new Setting(containerEl)
-      .setName("Keep Ghost Mode paths hidden on regular unlock")
-      .setDesc("When enabled, unlocking the vault or a regular protected path with the Master Password will not automatically reveal Ghost Mode paths. They stay hidden until explicitly unlocked.")
+      .setName(t("settings.ghostMode.keepHiddenName"))
+      .setDesc(t("settings.ghostMode.keepHiddenDesc"))
       .addToggle((toggle) =>
         toggle
           .setValue(this.plugin.settings.keepGhostPathsHiddenOnMasterUnlock)
@@ -404,20 +410,20 @@ export class StoneGateSettingTab extends PluginSettingTab {
     );
 
     const unlockMenuPwdSetting = new Setting(containerEl)
-      .setName("Unlock Menu Access Password")
+      .setName(t("settings.ghostMode.unlockMenuPasswordName"))
       .setDesc(
         menuPwdCorrupted
-          ? "Warning: stored Unlock Menu password data is corrupted. Please remove or reset it."
-          : "Used to access the command palette list of hidden/locked paths"
+          ? t("settings.ghostMode.unlockMenuPasswordCorruptedDesc")
+          : t("settings.ghostMode.unlockMenuPasswordDesc")
       );
 
     if (hasMenuPwdAny) {
       unlockMenuPwdSetting
         .addButton((btn) =>
           btn
-            .setButtonText("Change Password")
+            .setButtonText(t("common.changePassword"))
             .onClick(() => {
-              new PasswordModal(this.app, this.plugin, this.plugin.settings.unlockMenuPasswordHash, this.plugin.settings.unlockMenuPasswordSalt, "Unlock Menu Password", (success, hash, salt) => {
+              new PasswordModal(this.app, this.plugin, this.plugin.settings.unlockMenuPasswordHash, this.plugin.settings.unlockMenuPasswordSalt, t("targets.unlockMenuPassword"), (success, hash, salt) => {
                 void (async () => {
                   if (success && hash && salt) {
                     this.plugin.settings.unlockMenuPasswordHash = hash;
@@ -430,7 +436,7 @@ export class StoneGateSettingTab extends PluginSettingTab {
             })
         )
         .addButton((btn) => {
-          btn.setButtonText("Remove");
+          btn.setButtonText(t("common.remove"));
           const dBtn = btn as DestructiveButton;
           if (typeof dBtn.setDestructive === "function") {
             dBtn.setDestructive();
@@ -440,7 +446,7 @@ export class StoneGateSettingTab extends PluginSettingTab {
           btn.onClick(() => {
             if (menuPwdCorrupted) {
               // Allow resetting a corrupted unlock menu password after confirming Master Password.
-              new ConfirmPasswordModal(this.app, this.plugin, undefined, undefined, "Master Password", (success) => {
+              new ConfirmPasswordModal(this.app, this.plugin, undefined, undefined, t("targets.masterPassword"), (success) => {
                 void (async () => {
                   if (success) {
                     this.plugin.settings.unlockMenuPasswordHash = undefined;
@@ -452,7 +458,7 @@ export class StoneGateSettingTab extends PluginSettingTab {
               }).open();
               return;
             }
-            new ConfirmPasswordModal(this.app, this.plugin, this.plugin.settings.unlockMenuPasswordHash, this.plugin.settings.unlockMenuPasswordSalt, "Unlock Menu Password", (success) => {
+            new ConfirmPasswordModal(this.app, this.plugin, this.plugin.settings.unlockMenuPasswordHash, this.plugin.settings.unlockMenuPasswordSalt, t("targets.unlockMenuPassword"), (success) => {
               void (async () => {
                 if (success) {
                   this.plugin.settings.unlockMenuPasswordHash = undefined;
@@ -467,10 +473,10 @@ export class StoneGateSettingTab extends PluginSettingTab {
     } else {
       unlockMenuPwdSetting.addButton((btn) =>
         btn
-          .setButtonText("Set Password")
+          .setButtonText(t("common.setPassword"))
           .setCta()
           .onClick(() => {
-            new PasswordModal(this.app, this.plugin, undefined, undefined, "Unlock Menu Password", (success, hash, salt) => {
+            new PasswordModal(this.app, this.plugin, undefined, undefined, t("targets.unlockMenuPassword"), (success, hash, salt) => {
               void (async () => {
                 if (success && hash && salt) {
                   this.plugin.settings.unlockMenuPasswordHash = hash;
@@ -486,21 +492,21 @@ export class StoneGateSettingTab extends PluginSettingTab {
 
     const directUnlockDesc = new DocumentFragment();
     directUnlockDesc.createSpan({
-      text: "When an Unlock Menu Access Password is set, selecting a path without its own custom password unlocks it immediately without asking for the Master Password again."
+      text: t("settings.ghostMode.directUnlockDesc")
     });
     directUnlockDesc.createEl("br");
     directUnlockDesc.createSpan({
-      text: "Security note: anyone who knows the Unlock Menu password will be able to unlock those paths, so use a strong password. Paths with their own custom password will still ask for it."
+      text: t("settings.ghostMode.directUnlockNote")
     });
     if (!hasMenuPwd) {
       directUnlockDesc.createEl("br");
       directUnlockDesc.createSpan({
-        text: "(Inactive until an Unlock Menu Access Password is set.)"
+        text: t("settings.ghostMode.directUnlockInactive")
       });
     }
 
     new Setting(containerEl)
-      .setName("Unlock Menu skips second password")
+      .setName(t("settings.ghostMode.directUnlockName"))
       .setDesc(directUnlockDesc)
       .addToggle((toggle) =>
         toggle
@@ -512,11 +518,11 @@ export class StoneGateSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Unlock Menu Password Hint")
-      .setDesc("Hint shown when the Unlock Menu password is requested")
+      .setName(t("settings.ghostMode.unlockMenuHintName"))
+      .setDesc(t("settings.ghostMode.unlockMenuHintDesc"))
       .addText((text) =>
         text
-          .setPlaceholder("Hint or custom message...")
+          .setPlaceholder(t("common.hintPlaceholder"))
           .setValue(this.plugin.settings.unlockMenuPasswordHint || "")
           .onChange((value) => {
             this.plugin.settings.unlockMenuPasswordHint = value.trim() || undefined;
@@ -524,17 +530,17 @@ export class StoneGateSettingTab extends PluginSettingTab {
           })
       );
 
-    new Setting(containerEl).setName("Security").setHeading();
+    new Setting(containerEl).setName(t("settings.headings.security")).setHeading();
 
     const recoverySetting = new Setting(containerEl)
-      .setName("Recovery Code (Global Skeleton Key)")
-      .setDesc("A 6-character recovery code that can bypass and unlock any path if you forget your password.");
+      .setName(t("settings.security.recoveryCodeName"))
+      .setDesc(t("settings.security.recoveryCodeDesc"));
 
     if (hasValidCredential(this.plugin.settings.recoveryCodeHash, this.plugin.settings.recoveryCodeSalt)) {
       recoverySetting
-        .setDesc("A recovery code is configured. You can use it to bypass lock screens. (For security, only the hash is stored; the code cannot be shown again).")
+        .setDesc(t("settings.security.recoveryCodeConfiguredDesc"))
         .addButton((btn) => {
-          btn.setButtonText("Remove Recovery Code");
+          btn.setButtonText(t("settings.security.removeRecoveryCodeButton"));
           const dBtn = btn as DestructiveButton;
           if (typeof dBtn.setDestructive === "function") {
             dBtn.setDestructive();
@@ -547,7 +553,7 @@ export class StoneGateSettingTab extends PluginSettingTab {
               this.plugin,
               undefined,
               undefined,
-              "Master Password",
+              t("targets.masterPassword"),
               (success) => {
                 void (async () => {
                   if (success) {
@@ -555,7 +561,7 @@ export class StoneGateSettingTab extends PluginSettingTab {
                     this.plugin.settings.recoveryCodeSalt = undefined;
                     await this.plugin.saveSettings();
                     this.display();
-                    new Notice("Recovery Code removed successfully.");
+                    new Notice(t("notices.recoveryCodeRemoved"));
                   }
                 })();
               }
@@ -565,7 +571,7 @@ export class StoneGateSettingTab extends PluginSettingTab {
     } else {
       recoverySetting.addButton((btn) =>
         btn
-          .setButtonText("Generate Recovery Code")
+          .setButtonText(t("settings.security.generateRecoveryCodeButton"))
           .setCta()
           .onClick(() => {
             new ConfirmPasswordModal(
@@ -573,7 +579,7 @@ export class StoneGateSettingTab extends PluginSettingTab {
               this.plugin,
               undefined,
               undefined,
-              "Master Password",
+              t("targets.masterPassword"),
               (success) => {
                 void (async () => {
                   if (success) {
@@ -593,11 +599,11 @@ export class StoneGateSettingTab extends PluginSettingTab {
       );
     }
 
-    new Setting(containerEl).setName("Appearance").setHeading();
+    new Setting(containerEl).setName(t("settings.headings.appearance")).setHeading();
 
     new Setting(containerEl)
-      .setName("Show StoneGate Title")
-      .setDesc("Show the 'StoneGate' app name at the top of the lock screen")
+      .setName(t("settings.appearance.showTitleName"))
+      .setDesc(t("settings.appearance.showTitleDesc"))
       .addToggle((toggle) =>
         toggle
           .setValue(this.plugin.settings.showStoneGateTitle)
@@ -608,8 +614,8 @@ export class StoneGateSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Custom Lock Screen Title")
-      .setDesc("Custom text to show at the top of the lock screen (defaults to 'StoneGate')")
+      .setName(t("settings.appearance.customTitleName"))
+      .setDesc(t("settings.appearance.customTitleDesc"))
       .addText((text) =>
         text
           .setPlaceholder("StoneGate")
@@ -621,8 +627,8 @@ export class StoneGateSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Custom Background URL/Path")
-      .setDesc("URL or local path to a custom background image. You can use an external URL (http/https), or a local file from the vault (simply type the file name or use the path in the vault).")
+      .setName(t("settings.appearance.customBackgroundName"))
+      .setDesc(t("settings.appearance.customBackgroundDesc"))
       .addText((text) => {
         text
           .setPlaceholder("https://example.com/image.jpg")
@@ -635,8 +641,8 @@ export class StoneGateSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName("Background Blur Amount")
-      .setDesc("How blurred the custom background image appears on the lock screen (min 2px, max 10px).")
+      .setName(t("settings.appearance.backgroundBlurName"))
+      .setDesc(t("settings.appearance.backgroundBlurDesc"))
       .addSlider((slider) =>
         slider
           .setLimits(2, 10, 1)

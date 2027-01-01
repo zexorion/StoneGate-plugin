@@ -1,6 +1,7 @@
 import { App, FuzzySuggestModal, Notice } from "obsidian";
 import { ProtectedPath } from "../../types";
 import type StoneGatePlugin from "../../main";
+import { t } from "../../i18n";
 
 export class UnlockPathModal extends FuzzySuggestModal<ProtectedPath> {
   plugin: StoneGatePlugin;
@@ -10,7 +11,7 @@ export class UnlockPathModal extends FuzzySuggestModal<ProtectedPath> {
     super(app);
     this.plugin = plugin;
     this.authenticatedViaMenuPassword = authenticatedViaMenuPassword;
-    this.setPlaceholder("Search for a locked path to unlock...");
+    this.setPlaceholder(t("modals.unlockPath.placeholder"));
   }
 
   getItems(): ProtectedPath[] {
@@ -34,7 +35,7 @@ export class UnlockPathModal extends FuzzySuggestModal<ProtectedPath> {
       !hasCustomCredential
     ) {
       this.plugin.lockManager.unlockPathDirect(item.id);
-      new Notice(`Unlocked "${item.label || item.path}".`, 3000);
+      new Notice(t("notices.pathUnlocked", { name: item.label || item.path }), 3000);
       return;
     }
 

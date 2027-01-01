@@ -7,6 +7,7 @@ import { validateAndNormalizeSettings } from "./settings/settings-validation";
 import { ConfirmPasswordModal } from "./ui/modals/password-modal";
 import { UnlockPathModal } from "./ui/modals/unlock-path-modal";
 import { hasCorruptedCredential, hasValidCredential } from "./utils/paths";
+import { t } from "./i18n";
 
 export default class StoneGatePlugin extends Plugin {
   settings!: StoneGateSettings;
@@ -66,7 +67,7 @@ export default class StoneGatePlugin extends Plugin {
 
     this.addCommand({
       id: "lock-vault",
-      name: "Lock vault now",
+      name: t("commands.lockVault"),
       callback: () => {
         if (this.settings.enabled) {
           const defaultPath = this.lockManager.getRootPath();
@@ -84,7 +85,7 @@ export default class StoneGatePlugin extends Plugin {
 
     this.addCommand({
       id: "lock-folder",
-      name: "Lock current folder",
+      name: t("commands.lockCurrentFolder"),
       callback: () => {
         const file = this.app.workspace.getActiveFile();
         if (file && this.settings.enabled) {
@@ -99,7 +100,7 @@ export default class StoneGatePlugin extends Plugin {
 
     this.addCommand({
       id: "unlock-path",
-      name: "Unlock hidden/locked path",
+      name: t("commands.unlockPath"),
       callback: () => {
         if (!this.settings.enabled) return;
 
@@ -109,10 +110,7 @@ export default class StoneGatePlugin extends Plugin {
             this.settings.unlockMenuPasswordSalt
           )
         ) {
-          new Notice(
-            "Unlock Menu password data is corrupted. Please reset it in StoneGate settings.",
-            6000
-          );
+          new Notice(t("notices.unlockMenuPasswordCorrupted"), 6000);
           return;
         }
 
@@ -131,7 +129,7 @@ export default class StoneGatePlugin extends Plugin {
             this,
             this.settings.unlockMenuPasswordHash,
             this.settings.unlockMenuPasswordSalt,
-            "Unlock Menu",
+            t("targets.unlockMenu"),
             (success) => {
               if (success) {
                 openUnlockMenu(true);

@@ -121,6 +121,17 @@ Configure these under **Settings → Hotkeys**:
 - **Ghost Mode & Obsidian search/embeds** — Ghost Mode visually hides locked paths in the File Explorer only. File names or snippets may still appear in Obsidian's Search, Quick Switcher, Graph View, Backlinks, or `![[embed]]` previews.
 - **Defense in depth** — for truly sensitive data, pair StoneGate with OS full-disk encryption or file-level encryption (e.g., Cryptomator) rather than relying on a UI lock alone.
 
+## <img src="assets/bonefire.gif" width="40"> Translations & Localization
+
+StoneGate automatically follows your Obsidian language setting (falling back to English for any untranslated strings).
+
+Community translations are welcome via Pull Requests! To add a new language:
+
+1. Copy [`src/i18n/locales/en.ts`](src/i18n/locales/en.ts) to `src/i18n/locales/<locale>.ts` (using a lowercase BCP-47 code such as `ar.ts`, `de.ts`, `fr.ts`, or `zh-tw.ts`).
+2. Type the exported object with `TranslationDictionary` (partial translations are supported — any omitted key falls back to English) and translate the string values while keeping `{{placeholder}}` tokens intact.
+3. Register the locale in [`src/i18n/index.ts`](src/i18n/index.ts) inside the `LOCALES` map.
+4. Run `npm test && npm run build` to verify types, tests, and the bundle before opening your PR.
+
 ## <img src="assets/bonefire.gif" width="40"> License
 
 Distributed under the **MIT License**. See [`LICENSE`](LICENSE) for more information.

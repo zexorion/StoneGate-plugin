@@ -2,6 +2,7 @@ import { App, Modal, Notice } from "obsidian";
 import { LockScreenSettings } from "../../types";
 import { verifyPassword } from "../../crypto";
 import { hasValidCredential } from "../../utils/paths";
+import { t } from "../../i18n";
 
 export class RecoveryCodeDisplayModal extends Modal {
   private code: string;
@@ -15,20 +16,20 @@ export class RecoveryCodeDisplayModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
     
-    contentEl.createEl("h2", { text: "🔑 Secure Recovery Code Generated", cls: "sg-modal-title" });
+    contentEl.createEl("h2", { text: t("modals.recoveryDisplay.title"), cls: "sg-modal-title" });
     
     const desc = contentEl.createEl("p", {
-      text: "This recovery code acts as a Global Skeleton Key. It can bypass and unlock any locked folder or the vault itself if you forget your password.",
+      text: t("modals.recoveryDisplay.description"),
       cls: "sg-modal-desc"
     });
     desc.addClass("sg-display-desc");
 
     const warningBox = contentEl.createDiv("sg-warning-box sg-display-warning-box");
     
-    warningBox.createEl("strong", { text: "⚠️ IMPORTANT WARNING:", cls: "sg-display-warning-title" });
+    warningBox.createEl("strong", { text: t("modals.recoveryDisplay.warningTitle"), cls: "sg-display-warning-title" });
 
     warningBox.createEl("span", {
-      text: "Write this code down or save it in a secure password manager. For security reasons, the code is hashed before saving, and it CANNOT be shown or recovered again once you close this window.",
+      text: t("modals.recoveryDisplay.warningText"),
       cls: "sg-display-warning-text"
     });
 
@@ -38,22 +39,22 @@ export class RecoveryCodeDisplayModal extends Modal {
 
     const buttonRow = contentEl.createDiv("sg-button-row sg-display-button-row");
 
-    const copyBtn = buttonRow.createEl("button", { text: "Copy Code", cls: "mod-cta" });
+    const copyBtn = buttonRow.createEl("button", { text: t("modals.recoveryDisplay.copyButton"), cls: "mod-cta" });
     copyBtn.addEventListener("click", () => {
       void (async () => {
         try {
           await navigator.clipboard.writeText(this.code);
-          new Notice("Recovery code copied to clipboard!");
-          copyBtn.setText("Copied!");
-          window.setTimeout(() => copyBtn.setText("Copy Code"), 2000);
+          new Notice(t("notices.recoveryCodeCopied"));
+          copyBtn.setText(t("modals.recoveryDisplay.copiedButton"));
+          window.setTimeout(() => copyBtn.setText(t("modals.recoveryDisplay.copyButton")), 2000);
         } catch (err) {
           console.error("StoneGate: failed to copy recovery code to clipboard", err);
-          new Notice("Could not copy automatically. Please select and copy the code manually.");
+          new Notice(t("notices.recoveryCodeCopyFailed"));
         }
       })();
     });
 
-    const closeBtn = buttonRow.createEl("button", { text: "Done / I Saved It" });
+    const closeBtn = buttonRow.createEl("button", { text: t("modals.recoveryDisplay.doneButton") });
     closeBtn.addEventListener("click", () => {
       this.close();
     });
@@ -93,10 +94,10 @@ export class RecoveryBypassModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
 
-    contentEl.createEl("h2", { text: "🔑 Emergency Recovery Bypass" });
+    contentEl.createEl("h2", { text: t("modals.recoveryBypass.title") });
 
     contentEl.createEl("p", {
-      text: "You are currently locked out. Enter your 6-character Recovery Code to immediately bypass the lockout and unlock.",
+      text: t("modals.recoveryBypass.description"),
       cls: "sg-recovery-desc"
     });
 
@@ -123,27 +124,27 @@ export class RecoveryBypassModal extends Modal {
 
     const btnRow = contentEl.createDiv("sg-recovery-btn-row");
 
-    const cancelBtn = btnRow.createEl("button", { text: "Cancel" });
-    const unlockBtn = btnRow.createEl("button", { text: "Use Recovery Code", cls: "mod-cta" });
+    const cancelBtn = btnRow.createEl("button", { text: t("common.cancel") });
+    const unlockBtn = btnRow.createEl("button", { text: t("modals.recoveryBypass.submitButton"), cls: "mod-cta" });
 
     const attempt = async () => {
       if (this.isSubmitting || this.settled || this.isClosed) return;
       errorEl.textContent = "";
 
       if (!hasValidCredential(this.settings.recoveryCodeHash, this.settings.recoveryCodeSalt)) {
-        errorEl.textContent = "Recovery Code data is missing or corrupted.";
+        errorEl.textContent = t("modals.recoveryBypass.missingOrCorruptedError");
         return;
       }
 
       const code = input.value.trim().toUpperCase();
       if (!code) {
-        errorEl.textContent = "Please enter your Recovery Code.";
+        errorEl.textContent = t("modals.recoveryBypass.emptyCodeError");
         return;
       }
 
       this.isSubmitting = true;
       unlockBtn.disabled = true;
-      unlockBtn.textContent = "Verifying…";
+      unlockBtn.textContent = t("modals.recoveryBypass.verifyingButton");
 
       try {
         let isMatch = false;
@@ -156,7 +157,7 @@ export class RecoveryBypassModal extends Modal {
         } catch (err) {
           console.error("StoneGate: recovery code verification failed", err);
           if (!this.isClosed && !this.settled) {
-            errorEl.textContent = "Recovery Code data is corrupted and cannot be verified.";
+            errorEl.textContent = t("modals.recoveryBypass.corruptedVerifyError");
           }
           return;
         }
@@ -168,15 +169,15 @@ export class RecoveryBypassModal extends Modal {
           this.close();
           this.onResult(true);
         } else {
-          errorEl.textContent = "Invalid Recovery Code. Please check and try again.";
+          errorEl.textContent = t("modals.recoveryBypass.invalidCodeError");
           input.value = "";
-          new Notice("❌ Invalid Recovery Code.", 4000);
+          new Notice(t("notices.invalidRecoveryCode"), 4000);
         }
       } finally {
         this.isSubmitting = false;
         if (!this.settled && !this.isClosed) {
           unlockBtn.disabled = false;
-          unlockBtn.textContent = "Use Recovery Code";
+          unlockBtn.textContent = t("modals.recoveryBypass.submitButton");
         }
       }
     };

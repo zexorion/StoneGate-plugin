@@ -7,6 +7,7 @@ import {
   normalizeNonEmptyString,
   validatePasswordInput,
 } from "../../utils/paths";
+import { t } from "../../i18n";
 
 export function createInputWithEye(container: HTMLElement, placeholder: string): HTMLInputElement {
   const wrapper = container.createDiv("sg-modal-input-container");
@@ -62,18 +63,22 @@ export class PasswordModal extends Modal {
     contentEl.empty();
 
     const hasExisting = Boolean(this.targetHash || this.targetSalt);
-    contentEl.createEl("h2", { text: hasExisting ? `Change ${this.targetName}` : `Set ${this.targetName}` });
+    contentEl.createEl("h2", {
+      text: hasExisting
+        ? t("modals.password.changeTitle", { target: this.targetName })
+        : t("modals.password.setTitle", { target: this.targetName }),
+    });
 
     let currentInput: HTMLInputElement | undefined;
     if (hasExisting) {
-      currentInput = createInputWithEye(contentEl, "Current Password");
+      currentInput = createInputWithEye(contentEl, t("modals.password.currentPasswordPlaceholder"));
     }
 
-    const newPasswordInput = createInputWithEye(contentEl, "New Password");
-    const confirmPasswordInput = createInputWithEye(contentEl, "Confirm Password");
+    const newPasswordInput = createInputWithEye(contentEl, t("modals.password.newPasswordPlaceholder"));
+    const confirmPasswordInput = createInputWithEye(contentEl, t("modals.password.confirmPasswordPlaceholder"));
     const errorEl = contentEl.createDiv("sg-error");
 
-    const submitBtn = contentEl.createEl("button", { text: "Save", cls: "mod-cta sg-modal-submit-btn" });
+    const submitBtn = contentEl.createEl("button", { text: t("common.save"), cls: "mod-cta sg-modal-submit-btn" });
 
     const submit = async () => {
       if (this.isSubmitting || this.settled || this.isClosed) return;
@@ -84,7 +89,7 @@ export class PasswordModal extends Modal {
 
       if (hasExisting) {
         if (hasCorruptedCredential(this.targetHash, this.targetSalt)) {
-          errorEl.textContent = "Stored password data is corrupted and cannot be verified.";
+          errorEl.textContent = t("modals.password.corruptedError");
           return;
         }
       }
@@ -99,7 +104,7 @@ export class PasswordModal extends Modal {
       }
 
       if (p1 !== p2) {
-        errorEl.textContent = "Passwords do not match.";
+        errorEl.textContent = t("modals.password.mismatchError");
         return;
       }
 
@@ -114,13 +119,13 @@ export class PasswordModal extends Modal {
           } catch (err) {
             console.error("StoneGate: password verification failed", err);
             if (!this.isClosed && !this.settled) {
-              errorEl.textContent = "Stored password data is corrupted and cannot be verified.";
+              errorEl.textContent = t("modals.password.corruptedError");
             }
             return;
           }
           if (this.isClosed || this.settled) return;
           if (!isMatch) {
-            errorEl.textContent = "Current password is incorrect.";
+            errorEl.textContent = t("modals.password.currentIncorrectError");
             currentInput.value = "";
             currentInput.setCssStyles({ borderColor: "#e05555" });
             return;
@@ -207,10 +212,10 @@ export class ConfirmPasswordModal extends Modal {
 
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.createEl("h2", { text: `Confirm ${this.targetName}` });
-    contentEl.createEl("p", { text: "Please enter the password to continue." });
+    contentEl.createEl("h2", { text: t("modals.confirmPassword.title", { target: this.targetName }) });
+    contentEl.createEl("p", { text: t("modals.confirmPassword.description") });
 
-    const input = createInputWithEye(contentEl, "Password");
+    const input = createInputWithEye(contentEl, t("modals.confirmPassword.passwordPlaceholder"));
 
     if (this.hint) {
       const hintEl = contentEl.createDiv("sg-hint");
@@ -219,7 +224,7 @@ export class ConfirmPasswordModal extends Modal {
 
     const errorEl = contentEl.createDiv("sg-error");
 
-    const submitBtn = contentEl.createEl("button", { text: "Confirm", cls: "mod-cta sg-modal-submit-btn" });
+    const submitBtn = contentEl.createEl("button", { text: t("common.confirm"), cls: "mod-cta sg-modal-submit-btn" });
 
     const submit = async () => {
       if (this.isSubmitting || this.settled || this.isClosed) return;
@@ -232,7 +237,7 @@ export class ConfirmPasswordModal extends Modal {
       const effectiveSalt = hasExplicitTarget ? this.targetSalt : normalizeNonEmptyString(this.plugin.settings.passwordSalt);
 
       if (hasCorruptedCredential(effectiveHash, effectiveSalt)) {
-        errorEl.textContent = "Stored password data is corrupted and cannot be verified.";
+        errorEl.textContent = t("modals.password.corruptedError");
         return;
       }
 
@@ -253,7 +258,7 @@ export class ConfirmPasswordModal extends Modal {
         } catch (err) {
           console.error("StoneGate: confirm password verification failed", err);
           if (!this.isClosed && !this.settled) {
-            errorEl.textContent = "Stored password data is corrupted and cannot be verified.";
+            errorEl.textContent = t("modals.password.corruptedError");
           }
           return;
         }
@@ -264,7 +269,7 @@ export class ConfirmPasswordModal extends Modal {
           this.onSubmit(true);
           this.close();
         } else {
-          errorEl.textContent = "Incorrect password.";
+          errorEl.textContent = t("modals.confirmPassword.incorrectError");
           input.value = "";
           input.setCssStyles({ borderColor: "#e05555" });
         }

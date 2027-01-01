@@ -5,8 +5,10 @@ import { RecoveryBypassModal } from "./ui/modals/recovery-modal";
 import {
   escapeCssUrl,
   hasValidCredential,
+  isRootPath,
   resolveEffectiveCredential,
 } from "./utils/paths";
+import { t } from "./i18n";
 
 type UnlockCallback = (success: boolean) => void;
 
@@ -21,6 +23,7 @@ export class LockOverlay {
   private counterEl: HTMLElement | null = null;
   private lockoutEl: HTMLElement | null = null;
   private recoveryBypassEl: HTMLElement | null = null;
+  private recoveryLinkEl: HTMLElement | null = null;
   private appNameEl: HTMLElement | null = null;
   private titleEl: HTMLElement | null = null;
   private hintEl: HTMLElement | null = null;
@@ -171,7 +174,7 @@ export class LockOverlay {
     this.inputEl = inputWrapper.createEl("input", {
       type: "password",
       cls: "sg-input",
-      attr: { placeholder: "Enter password" }
+      attr: { placeholder: t("overlay.passwordPlaceholder") }
     });
 
     const eyeToggle = inputWrapper.createEl("button", { cls: "sg-eye-toggle" });
@@ -190,7 +193,7 @@ export class LockOverlay {
     this.hintEl = card.createDiv("sg-hint");
 
     this.submitBtnEl = card.createEl("button", {
-      text: "Unlock",
+      text: t("overlay.unlockButton"),
       cls: "mod-cta sg-submit-btn"
     });
 
@@ -201,11 +204,11 @@ export class LockOverlay {
     // Recovery bypass link — always in DOM, toggled via display style
     this.recoveryBypassEl = card.createDiv("sg-recovery-bypass");
     this.recoveryBypassEl.hide();
-    const recoveryLink = this.recoveryBypassEl.createEl("a", {
-      text: "Use Recovery Code",
+    this.recoveryLinkEl = this.recoveryBypassEl.createEl("a", {
+      text: t("overlay.useRecoveryCode"),
       cls: "sg-recovery-link"
     });
-    recoveryLink.addEventListener("click", (e) => {
+    this.recoveryLinkEl.addEventListener("click", (e) => {
       e.preventDefault();
       this.openRecoveryBypassModal();
     });
@@ -347,7 +350,23 @@ export class LockOverlay {
       this.appNameEl!.hide();
     }
     
-    this.titleEl!.textContent = `${path.label || path.path || "Vault"}`;
+    const isRoot = isRootPath(path.path);
+    const displayLabel = path.label && !(isRoot && path.label === "Vault")
+      ? path.label
+      : isRoot
+        ? t("common.vault")
+        : path.path;
+    this.titleEl!.textContent = displayLabel;
+
+    if (this.submitBtnEl) {
+      this.submitBtnEl.textContent = t("overlay.unlockButton");
+    }
+    if (this.recoveryLinkEl) {
+      this.recoveryLinkEl.textContent = t("overlay.useRecoveryCode");
+    }
+    if (this.inputEl) {
+      this.inputEl.placeholder = t("overlay.passwordPlaceholder");
+    }
     
     let hintText = "";
     const usesOwnPassword = Boolean(path.passwordHash || path.passwordSalt);
@@ -461,7 +480,7 @@ export class LockOverlay {
   private async handleSuccessfulUnlock() {
     if (this.settings.intruderAlert && this.settings.totalIntruderAttempts > 0) {
       new Notice(
-        `🚨 Security Alert: ${this.settings.totalIntruderAttempts} failed unlock attempt(s) detected.`,
+        t("notices.intruderAlert", { count: this.settings.totalIntruderAttempts }),
         10000
       );
     }
@@ -520,7 +539,7 @@ export class LockOverlay {
           try {
             isMatch = await verifyPassword(upperGuess, this.settings.recoveryCodeHash!, this.settings.recoveryCodeSalt!);
             if (isMatch) {
-              new Notice("🔓 Unlocked using Recovery Code (Global Skeleton Key).", 5000);
+              new Notice(t("notices.unlockedWithRecoveryCode"), 5000);
             }
           } catch (err) {
             console.error("StoneGate: recovery code verification failed", err);
@@ -537,13 +556,13 @@ export class LockOverlay {
 
       // Fail-closed when credential data is corrupted (only valid recovery code could unlock above).
       if (credential.status === "corrupted" || verificationFailed) {
-        this.errorEl!.textContent = "Stored password data is corrupted. Use your Recovery Code or repair data.json.";
+        this.errorEl!.textContent = t("overlay.corruptedPasswordError");
         return;
       }
 
       this.settings.failedAttempts++;
       this.settings.totalIntruderAttempts++;
-      this.errorEl!.textContent = "Incorrect password";
+      this.errorEl!.textContent = t("overlay.incorrectPassword");
       
       this.inputEl.classList.remove("sg-shake");
       void this.inputEl.offsetWidth; // trigger reflow
@@ -574,14 +593,14 @@ export class LockOverlay {
   private openRecoveryBypassModal() {
     if (this.isRecoveryPromptOpen) return;
     if (!hasValidCredential(this.settings.recoveryCodeHash, this.settings.recoveryCodeSalt)) {
-      new Notice("No Recovery Code is configured. Set one up in StoneGate settings.", 6000);
+      new Notice(t("notices.noRecoveryCodeConfigured"), 6000);
       return;
     }
     this.isRecoveryPromptOpen = true;
     new RecoveryBypassModal(this.app, this.settings, (verified: boolean) => {
       void (async () => {
         if (verified && this.isShowing) {
-          new Notice("🔓 Lockout bypassed using Recovery Code.", 5000);
+          new Notice(t("notices.lockoutBypassedWithRecoveryCode"), 5000);
           await this.handleSuccessfulUnlock();
         }
       })();
@@ -602,7 +621,7 @@ export class LockOverlay {
       this.counterEl!.textContent = "";
       
       const secondsLeft = Math.ceil((this.settings.lockoutUntil - Date.now()) / 1000);
-      this.lockoutEl!.textContent = `Locked out for ${secondsLeft} seconds`;
+      this.lockoutEl!.textContent = t("overlay.lockedOutForSeconds", { seconds: secondsLeft });
 
       if (hasRecovery) {
         this.recoveryBypassEl!.show();
@@ -623,7 +642,10 @@ export class LockOverlay {
       }
       
       if (this.settings.maxFailedAttempts > 0 && this.settings.failedAttempts > 0) {
-        this.counterEl!.textContent = `${this.settings.failedAttempts} / ${this.settings.maxFailedAttempts} attempts`;
+        this.counterEl!.textContent = t("overlay.attemptsCounter", {
+          attempts: this.settings.failedAttempts,
+          max: this.settings.maxFailedAttempts,
+        });
       } else {
         this.counterEl!.textContent = "";
       }

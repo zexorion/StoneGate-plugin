@@ -3,6 +3,7 @@ import type StoneGatePlugin from "../../main";
 import { ProtectedPath } from "../../types";
 import { PasswordModal, ConfirmPasswordModal } from "./password-modal";
 import { hasCorruptedCredential, isRootPath, normalizeProtectedPath } from "../../utils/paths";
+import { t } from "../../i18n";
 
 type PathEntry = { path: string; type: "vault" | "folder" | "file" };
 
@@ -20,13 +21,13 @@ export class AddPathModal extends Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.createEl("h2", { text: "Add Protected Path" });
+    contentEl.createEl("h2", { text: t("modals.path.addTitle") });
 
     // Path Input with Autocomplete
     const pathWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    pathWrapper.createEl("label", { text: "Folder or file path (e.g. Secret, Notes/todo.md, or / for entire vault)" });
+    pathWrapper.createEl("label", { text: t("modals.path.pathLabel") });
     
-    const pathInput = pathWrapper.createEl("input", { type: "text", attr: { placeholder: "Path..." } });
+    const pathInput = pathWrapper.createEl("input", { type: "text", attr: { placeholder: t("modals.path.pathPlaceholder") } });
     
     const dropdown = pathWrapper.createDiv("sg-autocomplete-dropdown");
     dropdown.hide();
@@ -60,7 +61,7 @@ export class AddPathModal extends Modal {
       const rawQuery = pathInput.value.toLowerCase().trim();
       const query = rawQuery.replace(/^\/+/, "");
       const matches = allEntries.filter(entry => {
-        const searchableText = entry.path === "/" ? "vault /" : entry.path.toLowerCase();
+        const searchableText = entry.path === "/" ? `${t("common.vault").toLowerCase()} vault /` : entry.path.toLowerCase();
         return searchableText.includes(query) || (rawQuery.length > 0 && searchableText.includes(rawQuery));
       }).slice(0, 8);
       
@@ -73,7 +74,7 @@ export class AddPathModal extends Modal {
           const item = dropdown.createDiv({ cls: "sg-autocomplete-item" });
           const iconSpan = item.createSpan({ cls: "sg-path-type-icon" });
           setIcon(iconSpan, match.type === "vault" ? "home" : match.type === "folder" ? "folder" : "file");
-          item.createSpan({ text: match.path === "/" ? "Vault (/)" : match.path });
+          item.createSpan({ text: match.path === "/" ? t("modals.path.vaultRootOption") : match.path });
           item.addEventListener("click", () => {
             pathInput.value = match.path;
             dropdown.hide();
@@ -131,19 +132,19 @@ export class AddPathModal extends Modal {
 
     // Label Input
     const labelWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    labelWrapper.createEl("label", { text: "Friendly Label (optional)" });
-    const labelInput = labelWrapper.createEl("input", { type: "text", attr: { placeholder: "My Secrets" } });
+    labelWrapper.createEl("label", { text: t("modals.path.friendlyLabelOptional") });
+    const labelInput = labelWrapper.createEl("input", { type: "text", attr: { placeholder: t("modals.path.friendlyLabelPlaceholder") } });
 
     // Timeout Input
     const timeoutWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    timeoutWrapper.createEl("label", { text: "Timeout in Minutes (0 = never auto-lock; decimals allowed, e.g., 0.5 = 30s)" });
-    const timeoutInput = timeoutWrapper.createEl("input", { type: "number", attr: { placeholder: "Minutes (0 = never, 0.5 = 30s, 3 = 3min)", step: "any", min: "0" } });
+    timeoutWrapper.createEl("label", { text: t("modals.path.timeoutLabel") });
+    const timeoutInput = timeoutWrapper.createEl("input", { type: "number", attr: { placeholder: t("modals.path.timeoutPlaceholderAdd"), step: "any", min: "0" } });
     timeoutInput.value = "3";
 
     // Ghost mode toggle
     const ghostWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-flex-row" });
     const ghostToggle = ghostWrapper.createEl("input", { type: "checkbox" });
-    const ghostLabel = ghostWrapper.createEl("span", { text: "Enable Ghost Mode (Hide this path from File Explorer)" });
+    const ghostLabel = ghostWrapper.createEl("span", { text: t("modals.path.enableGhostMode") });
     ghostLabel.addEventListener("click", () => {
       if (!ghostToggle.disabled) {
         ghostToggle.click();
@@ -153,7 +154,7 @@ export class AddPathModal extends Modal {
     // Show in Unlock Menu toggle
     const menuWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-flex-row" });
     const menuToggle = menuWrapper.createEl("input", { type: "checkbox" });
-    const menuLabel = menuWrapper.createEl("span", { text: "Show in Unlock Menu" });
+    const menuLabel = menuWrapper.createEl("span", { text: t("modals.path.showInUnlockMenu") });
     menuLabel.addEventListener("click", () => {
       if (!menuToggle.disabled) {
         menuToggle.click();
@@ -162,7 +163,7 @@ export class AddPathModal extends Modal {
 
     // Description text for the new toggle
     contentEl.createEl("p", {
-      text: "If enabled, this path will be listed in the Unlock Menu. Note: Paths with Ghost Mode enabled are ALWAYS listed.",
+      text: t("modals.path.showInUnlockMenuDesc"),
       cls: "sg-modal-desc-small"
     });
 
@@ -179,30 +180,30 @@ export class AddPathModal extends Modal {
     // Set path password
     let tempHash: string | undefined = undefined;
     let tempSalt: string | undefined = undefined;
-    const pwdBtn = contentEl.createEl("button", { text: "Set Password for this path (optional)", cls: "sg-path-password-btn" });
+    const pwdBtn = contentEl.createEl("button", { text: t("modals.path.setPasswordOptionalButton"), cls: "sg-path-password-btn" });
     pwdBtn.addEventListener("click", () => {
-      new PasswordModal(this.app, this.plugin, undefined, undefined, "Path Password", (success, hash, salt) => {
+      new PasswordModal(this.app, this.plugin, undefined, undefined, t("targets.pathPassword"), (success, hash, salt) => {
         if (success && hash && salt) {
           tempHash = hash;
           tempSalt = salt;
-          pwdBtn.textContent = "Path password set ✓";
+          pwdBtn.textContent = t("modals.path.passwordSetButton");
         }
       }).open();
     });
 
     // Hint Section (placed below password button)
     const hintWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    hintWrapper.createEl("label", { text: "Password Hint (optional)" });
-    const hintInput = hintWrapper.createEl("input", { type: "text", attr: { placeholder: "Hint or custom message..." } });
+    hintWrapper.createEl("label", { text: t("modals.path.passwordHintOptional") });
+    const hintInput = hintWrapper.createEl("input", { type: "text", attr: { placeholder: t("common.hintPlaceholder") } });
 
     const toggleWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-flex-row" });
     const showHintToggle = toggleWrapper.createEl("input", { type: "checkbox" });
-    const showHintLabel = toggleWrapper.createEl("span", { text: "Show hint on lock screen" });
+    const showHintLabel = toggleWrapper.createEl("span", { text: t("modals.path.showHintOnLockScreen") });
     showHintLabel.addEventListener("click", () => showHintToggle.click());
 
     const errorEl = contentEl.createDiv("sg-error");
 
-    const submitBtn = contentEl.createEl("button", { text: "Add", cls: "mod-cta sg-modal-submit-btn" });
+    const submitBtn = contentEl.createEl("button", { text: t("common.add"), cls: "mod-cta sg-modal-submit-btn" });
 
     const submit = async () => {
       errorEl.textContent = "";
@@ -211,12 +212,12 @@ export class AddPathModal extends Modal {
       const timeoutVal = parseFloat(timeoutInput.value);
 
       if (!rawPathVal) {
-        errorEl.textContent = "Path cannot be empty.";
+        errorEl.textContent = t("modals.path.emptyPathError");
         return;
       }
       
       if (isNaN(timeoutVal) || timeoutVal < 0) {
-        errorEl.textContent = "Timeout must be 0 or a positive number.";
+        errorEl.textContent = t("modals.path.invalidTimeoutError");
         return;
       }
 
@@ -226,7 +227,7 @@ export class AddPathModal extends Modal {
       const canonicalPath = existingFile ? normalizeProtectedPath(existingFile.path) : normalized;
       
       if (this.plugin.settings.protectedPaths.some(p => normalizeProtectedPath(p.path) === canonicalPath)) {
-        errorEl.textContent = "Path is already protected.";
+        errorEl.textContent = t("modals.path.duplicatePathError");
         return;
       }
 
@@ -297,28 +298,28 @@ export class EditPathModal extends Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.createEl("h2", { text: "Edit Protected Path" });
+    contentEl.createEl("h2", { text: t("modals.path.editTitle") });
 
     const isRoot = isRootPath(this.pathObj.path);
     const abstractFile = isRoot ? null : this.app.vault.getAbstractFileByPath(this.pathObj.path);
     const iconName = isRoot ? "home" : abstractFile instanceof TFolder ? "folder" : abstractFile instanceof TFile ? "file" : "help-circle";
 
     const pathLine = contentEl.createEl("p");
-    pathLine.createSpan({ text: "Path: " });
+    pathLine.createSpan({ text: t("modals.path.pathPrefix") });
     const iconSpan = pathLine.createSpan({ cls: "sg-path-type-icon" });
     setIcon(iconSpan, iconName);
-    pathLine.createSpan({ text: isRoot ? "Vault (/)" : this.pathObj.path });
+    pathLine.createSpan({ text: isRoot ? t("modals.path.vaultRootOption") : this.pathObj.path });
 
     // Label Input
     const labelWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    labelWrapper.createEl("label", { text: "Friendly Label" });
-    const labelInput = labelWrapper.createEl("input", { type: "text", attr: { placeholder: "Label" } });
+    labelWrapper.createEl("label", { text: t("modals.path.friendlyLabel") });
+    const labelInput = labelWrapper.createEl("input", { type: "text", attr: { placeholder: t("modals.path.labelPlaceholder") } });
     labelInput.value = this.pathObj.label || "";
 
     // Timeout Input
     const timeoutWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    timeoutWrapper.createEl("label", { text: "Timeout in Minutes (0 = never auto-lock; decimals allowed, e.g., 0.5 = 30s)" });
-    const timeoutInput = timeoutWrapper.createEl("input", { type: "number", attr: { placeholder: "Minutes (0 = never)", step: "any", min: "0" } });
+    timeoutWrapper.createEl("label", { text: t("modals.path.timeoutLabel") });
+    const timeoutInput = timeoutWrapper.createEl("input", { type: "number", attr: { placeholder: t("modals.path.timeoutPlaceholderEdit"), step: "any", min: "0" } });
     timeoutInput.value = String(this.pathObj.timeoutMinutes);
 
     // Ghost mode toggle
@@ -328,8 +329,8 @@ export class EditPathModal extends Modal {
     ghostToggle.disabled = isRoot;
     const ghostLabel = ghostWrapper.createEl("span", {
       text: isRoot
-        ? "Enable Ghost Mode (Not available for Vault root)"
-        : "Enable Ghost Mode (Hide this path from File Explorer)"
+        ? t("modals.path.enableGhostModeRootDisabled")
+        : t("modals.path.enableGhostMode")
     });
     ghostLabel.addEventListener("click", () => {
       if (!ghostToggle.disabled) {
@@ -341,7 +342,7 @@ export class EditPathModal extends Modal {
     const menuWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-flex-row" });
     const menuToggle = menuWrapper.createEl("input", { type: "checkbox" });
     menuToggle.checked = !!this.pathObj.showInUnlockMenu;
-    const menuLabel = menuWrapper.createEl("span", { text: "Show in Unlock Menu" });
+    const menuLabel = menuWrapper.createEl("span", { text: t("modals.path.showInUnlockMenu") });
     menuLabel.addEventListener("click", () => {
       if (!menuToggle.disabled) {
         menuToggle.click();
@@ -350,7 +351,7 @@ export class EditPathModal extends Modal {
 
     // Description text for the new toggle
     contentEl.createEl("p", {
-      text: "If enabled, this path will be listed in the Unlock Menu. Note: Paths with Ghost Mode enabled are ALWAYS listed.",
+      text: t("modals.path.showInUnlockMenuDesc"),
       cls: "sg-modal-desc-small"
     });
 
@@ -373,9 +374,13 @@ export class EditPathModal extends Modal {
     const pwdControls = contentEl.createDiv("sg-modal-button-row-left");
     const hasPathPassword = Boolean(this.pathObj.passwordHash || this.pathObj.passwordSalt);
 
-    const pwdBtn = pwdControls.createEl("button", { text: hasPathPassword ? "Change Path Password" : "Set Path Password" });
+    const pwdBtn = pwdControls.createEl("button", {
+      text: hasPathPassword
+        ? t("modals.path.changePathPasswordButton")
+        : t("modals.path.setPathPasswordButton")
+    });
     pwdBtn.addEventListener("click", () => {
-      new PasswordModal(this.app, this.plugin, this.pathObj.passwordHash, this.pathObj.passwordSalt, "Path Password", (success, hash, salt) => {
+      new PasswordModal(this.app, this.plugin, this.pathObj.passwordHash, this.pathObj.passwordSalt, t("targets.pathPassword"), (success, hash, salt) => {
         void (async () => {
           if (success && hash && salt) {
             this.pathObj.passwordHash = hash;
@@ -390,12 +395,12 @@ export class EditPathModal extends Modal {
 
     if (hasPathPassword) {
       const pathPwdCorrupted = hasCorruptedCredential(this.pathObj.passwordHash, this.pathObj.passwordSalt);
-      const rmPwdBtn = pwdControls.createEl("button", { text: "Remove Path Password", cls: "mod-warning" });
+      const rmPwdBtn = pwdControls.createEl("button", { text: t("modals.path.removePathPasswordButton"), cls: "mod-warning" });
       rmPwdBtn.addEventListener("click", () => {
         // If path password is corrupted, allow removing it after confirming Master Password.
         const confirmHash = pathPwdCorrupted ? undefined : this.pathObj.passwordHash;
         const confirmSalt = pathPwdCorrupted ? undefined : this.pathObj.passwordSalt;
-        const confirmLabel = pathPwdCorrupted ? "Master Password" : "Path Password";
+        const confirmLabel = pathPwdCorrupted ? t("targets.masterPassword") : t("targets.pathPassword");
         new ConfirmPasswordModal(this.app, this.plugin, confirmHash, confirmSalt, confirmLabel, (success) => {
           void (async () => {
             if (success) {
@@ -412,22 +417,22 @@ export class EditPathModal extends Modal {
 
     // Hint Section (placed below password button)
     const hintWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    hintWrapper.createEl("label", { text: "Password Hint" });
-    const hintInput = hintWrapper.createEl("input", { type: "text", attr: { placeholder: "Hint or custom message..." } });
+    hintWrapper.createEl("label", { text: t("modals.path.passwordHint") });
+    const hintInput = hintWrapper.createEl("input", { type: "text", attr: { placeholder: t("common.hintPlaceholder") } });
     hintInput.value = this.pathObj.passwordHint || "";
 
     const toggleWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-flex-row" });
     const showHintToggle = toggleWrapper.createEl("input", { type: "checkbox" });
     showHintToggle.checked = this.pathObj.showHint;
-    const showHintLabel = toggleWrapper.createEl("span", { text: "Show hint on lock screen" });
+    const showHintLabel = toggleWrapper.createEl("span", { text: t("modals.path.showHintOnLockScreen") });
     showHintLabel.addEventListener("click", () => showHintToggle.click());
 
     const errorEl = contentEl.createDiv("sg-error");
 
     const controls = contentEl.createDiv("sg-modal-button-row-right");
 
-    const submitBtn = controls.createEl("button", { text: "Save", cls: "mod-cta" });
-    const cancelBtn = controls.createEl("button", { text: "Cancel" });
+    const submitBtn = controls.createEl("button", { text: t("common.save"), cls: "mod-cta" });
+    const cancelBtn = controls.createEl("button", { text: t("common.cancel") });
 
     const submit = async () => {
       errorEl.textContent = "";
@@ -435,7 +440,7 @@ export class EditPathModal extends Modal {
       const timeoutVal = parseFloat(timeoutInput.value);
 
       if (isNaN(timeoutVal) || timeoutVal < 0) {
-        errorEl.textContent = "Timeout must be 0 or a positive number.";
+        errorEl.textContent = t("modals.path.invalidTimeoutError");
         return;
       }
 

@@ -1,4 +1,5 @@
 import type { ProtectedPath, StoneGateSettings } from "../types";
+import { t } from "../i18n";
 
 export const MAX_PASSWORD_LENGTH = 256;
 
@@ -88,16 +89,16 @@ export function escapeCssUrl(url: string): string {
 
 export function validatePasswordInput(password: string): string | null {
   if (!password || password.length < 4) {
-    return "Password must be at least 4 characters.";
+    return t("validation.passwordTooShort");
   }
   if (password.length > MAX_PASSWORD_LENGTH) {
-    return `Password must be at most ${MAX_PASSWORD_LENGTH} characters.`;
+    return t("validation.passwordTooLong", { max: MAX_PASSWORD_LENGTH });
   }
   // Printable ASCII only (0x20-0x7E) — rejects control characters; full UTF-8 comes in 2.4.0.
   for (let i = 0; i < password.length; i++) {
     const code = password.charCodeAt(i);
     if (code < 0x20 || code > 0x7e) {
-      return "Password must contain only printable ASCII characters (at least 4 characters).";
+      return t("validation.passwordInvalidChars");
     }
   }
   return null;

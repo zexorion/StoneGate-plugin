@@ -1,0 +1,190 @@
+export const en = {
+  // Common labels & buttons
+  "common.vault": "Vault",
+  "common.save": "Save",
+  "common.cancel": "Cancel",
+  "common.confirm": "Confirm",
+  "common.add": "Add",
+  "common.edit": "Edit",
+  "common.remove": "Remove",
+  "common.setPassword": "Set Password",
+  "common.changePassword": "Change Password",
+  "common.hintPlaceholder": "Hint or custom message...",
+
+  // Target names used in password modal titles
+  "targets.masterPassword": "Master Password",
+  "targets.pathPassword": "Path Password",
+  "targets.unlockMenu": "Unlock Menu",
+  "targets.unlockMenuPassword": "Unlock Menu Password",
+
+  // Command palette commands
+  "commands.lockVault": "Lock vault now",
+  "commands.lockCurrentFolder": "Lock current folder",
+  "commands.unlockPath": "Unlock hidden/locked path",
+
+  // Notices
+  "notices.intruderAlert": "🚨 Security Alert: {{count}} failed unlock attempt(s) detected.",
+  "notices.unlockedWithRecoveryCode": "🔓 Unlocked using Recovery Code (Global Skeleton Key).",
+  "notices.noRecoveryCodeConfigured": "No Recovery Code is configured. Set one up in StoneGate settings.",
+  "notices.lockoutBypassedWithRecoveryCode": "🔓 Lockout bypassed using Recovery Code.",
+  "notices.unlockMenuPasswordCorrupted": "Unlock Menu password data is corrupted. Please reset it in StoneGate settings.",
+  "notices.masterPasswordCorrupted": "Master Password data is corrupted. Please fix or reset it in data.json.",
+  "notices.recoveryCodeRemoved": "Recovery Code removed successfully.",
+  "notices.recoveryCodeCopied": "Recovery code copied to clipboard!",
+  "notices.recoveryCodeCopyFailed": "Could not copy automatically. Please select and copy the code manually.",
+  "notices.invalidRecoveryCode": "❌ Invalid Recovery Code.",
+  "notices.pathUnlocked": "Unlocked \"{{name}}\".",
+
+  // Lock screen overlay
+  "overlay.passwordPlaceholder": "Enter password",
+  "overlay.unlockButton": "Unlock",
+  "overlay.useRecoveryCode": "Use Recovery Code",
+  "overlay.corruptedPasswordError": "Stored password data is corrupted. Use your Recovery Code or repair data.json.",
+  "overlay.incorrectPassword": "Incorrect password",
+  "overlay.lockedOutForSeconds": "Locked out for {{seconds}} seconds",
+  "overlay.attemptsCounter": "{{attempts}} / {{max}} attempts",
+
+  // Password validation
+  "validation.passwordTooShort": "Password must be at least 4 characters.",
+  "validation.passwordTooLong": "Password must be at most {{max}} characters.",
+  "validation.passwordInvalidChars": "Password must contain only printable ASCII characters (at least 4 characters).",
+
+  // Settings headings
+  "settings.headings.core": "Core",
+  "settings.headings.masterPassword": "Master Password",
+  "settings.headings.protectedPaths": "Protected Paths",
+  "settings.headings.behavior": "Behavior",
+  "settings.headings.ghostModeAndCommands": "Ghost Mode & Commands",
+  "settings.headings.security": "Security",
+  "settings.headings.appearance": "Appearance",
+
+  // Settings: Core
+  "settings.core.enableName": "Enable StoneGate",
+  "settings.core.enableDesc": "Turn on lock screen protection",
+
+  // Settings: Master Password
+  "settings.masterPassword.passwordName": "Password",
+  "settings.masterPassword.passwordDesc": "Used to unlock your vault and folders",
+  "settings.masterPassword.passwordCorruptedDesc": "Warning: stored Master Password hash/salt is incomplete. Use your Recovery Code or repair data.json.",
+  "settings.masterPassword.hintName": "Master Password Hint",
+  "settings.masterPassword.hintDesc": "Optional hint shown on the lock screen for paths using the Master Password",
+  "settings.masterPassword.showHintName": "Show Master Password Hint",
+  "settings.masterPassword.showHintDesc": "Display the Master Password hint on the lock screen",
+
+  // Settings: Protected Paths
+  "settings.protectedPaths.addName": "Add Protected Path",
+  "settings.protectedPaths.addDesc": "Select a folder, file, or the whole vault to protect.",
+  "settings.protectedPaths.addButton": "Add Path",
+  "settings.protectedPaths.neverAutoLock": "Never auto-lock on idle",
+  "settings.protectedPaths.timeoutMinutes": "{{minutes}} min timeout",
+  "settings.protectedPaths.hasOwnPasswordBadge": "🔑 Has own password",
+  "settings.protectedPaths.ghostModeBadge": "👻 Ghost Mode",
+
+  // Settings: Behavior
+  "settings.behavior.lockOnStartupName": "Lock on Startup",
+  "settings.behavior.lockOnStartupDesc": "Require password immediately when opening Obsidian",
+  "settings.behavior.lockOnBlurName": "Lock when Obsidian loses focus",
+  "settings.behavior.lockOnBlurDesc": "Lock immediately when the window loses focus.",
+  "settings.behavior.lockOnBlurNote": "Note: opening another app (including screenshot tools) also counts as losing focus, so with this enabled — especially with a Blur Grace Period of 0 — taking a screenshot can immediately lock your vault.",
+  "settings.behavior.blurGracePeriodName": "Blur Grace Period (seconds)",
+  "settings.behavior.blurGracePeriodDesc": "Time in seconds to wait before locking after focus loss (0 = immediate)",
+  "settings.behavior.maxFailedAttemptsName": "Max Failed Attempts",
+  "settings.behavior.maxFailedAttemptsDesc": "0 = unlimited",
+  "settings.behavior.lockoutDurationName": "Lockout Duration (seconds)",
+  "settings.behavior.intruderAlertName": "Intruder Alert",
+  "settings.behavior.intruderAlertDesc": "Show a notice upon unlocking if there were failed attempts",
+
+  // Settings: Ghost Mode & Commands
+  "settings.ghostMode.keepHiddenName": "Keep Ghost Mode paths hidden on regular unlock",
+  "settings.ghostMode.keepHiddenDesc": "When enabled, unlocking the vault or a regular protected path with the Master Password will not automatically reveal Ghost Mode paths. They stay hidden until explicitly unlocked.",
+  "settings.ghostMode.unlockMenuPasswordName": "Unlock Menu Access Password",
+  "settings.ghostMode.unlockMenuPasswordDesc": "Used to access the command palette list of hidden/locked paths",
+  "settings.ghostMode.unlockMenuPasswordCorruptedDesc": "Warning: stored Unlock Menu password data is corrupted. Please remove or reset it.",
+  "settings.ghostMode.directUnlockName": "Unlock Menu skips second password",
+  "settings.ghostMode.directUnlockDesc": "When an Unlock Menu Access Password is set, selecting a path without its own custom password unlocks it immediately without asking for the Master Password again.",
+  "settings.ghostMode.directUnlockNote": "Security note: anyone who knows the Unlock Menu password will be able to unlock those paths, so use a strong password. Paths with their own custom password will still ask for it.",
+  "settings.ghostMode.directUnlockInactive": "(Inactive until an Unlock Menu Access Password is set.)",
+  "settings.ghostMode.unlockMenuHintName": "Unlock Menu Password Hint",
+  "settings.ghostMode.unlockMenuHintDesc": "Hint shown when the Unlock Menu password is requested",
+
+  // Settings: Security
+  "settings.security.recoveryCodeName": "Recovery Code (Global Skeleton Key)",
+  "settings.security.recoveryCodeDesc": "A 6-character recovery code that can bypass and unlock any path if you forget your password.",
+  "settings.security.recoveryCodeConfiguredDesc": "A recovery code is configured. You can use it to bypass lock screens. (For security, only the hash is stored; the code cannot be shown again).",
+  "settings.security.removeRecoveryCodeButton": "Remove Recovery Code",
+  "settings.security.generateRecoveryCodeButton": "Generate Recovery Code",
+
+  // Settings: Appearance
+  "settings.appearance.showTitleName": "Show StoneGate Title",
+  "settings.appearance.showTitleDesc": "Show the 'StoneGate' app name at the top of the lock screen",
+  "settings.appearance.customTitleName": "Custom Lock Screen Title",
+  "settings.appearance.customTitleDesc": "Custom text to show at the top of the lock screen (defaults to 'StoneGate')",
+  "settings.appearance.customBackgroundName": "Custom Background URL/Path",
+  "settings.appearance.customBackgroundDesc": "URL or local path to a custom background image. You can use an external URL (http/https), or a local file from the vault (simply type the file name or use the path in the vault).",
+  "settings.appearance.backgroundBlurName": "Background Blur Amount",
+  "settings.appearance.backgroundBlurDesc": "How blurred the custom background image appears on the lock screen (min 2px, max 10px).",
+
+  // Modals: Password & Confirm Password
+  "modals.password.changeTitle": "Change {{target}}",
+  "modals.password.setTitle": "Set {{target}}",
+  "modals.password.currentPasswordPlaceholder": "Current Password",
+  "modals.password.newPasswordPlaceholder": "New Password",
+  "modals.password.confirmPasswordPlaceholder": "Confirm Password",
+  "modals.password.corruptedError": "Stored password data is corrupted and cannot be verified.",
+  "modals.password.mismatchError": "Passwords do not match.",
+  "modals.password.currentIncorrectError": "Current password is incorrect.",
+  "modals.confirmPassword.title": "Confirm {{target}}",
+  "modals.confirmPassword.description": "Please enter the password to continue.",
+  "modals.confirmPassword.passwordPlaceholder": "Password",
+  "modals.confirmPassword.incorrectError": "Incorrect password.",
+
+  // Modals: Add / Edit Protected Path
+  "modals.path.addTitle": "Add Protected Path",
+  "modals.path.editTitle": "Edit Protected Path",
+  "modals.path.pathLabel": "Folder or file path (e.g. Secret, Notes/todo.md, or / for entire vault)",
+  "modals.path.pathPlaceholder": "Path...",
+  "modals.path.pathPrefix": "Path: ",
+  "modals.path.vaultRootOption": "Vault (/)",
+  "modals.path.friendlyLabelOptional": "Friendly Label (optional)",
+  "modals.path.friendlyLabel": "Friendly Label",
+  "modals.path.friendlyLabelPlaceholder": "My Secrets",
+  "modals.path.labelPlaceholder": "Label",
+  "modals.path.timeoutLabel": "Timeout in Minutes (0 = never auto-lock; decimals allowed, e.g., 0.5 = 30s)",
+  "modals.path.timeoutPlaceholderAdd": "Minutes (0 = never, 0.5 = 30s, 3 = 3min)",
+  "modals.path.timeoutPlaceholderEdit": "Minutes (0 = never)",
+  "modals.path.enableGhostMode": "Enable Ghost Mode (Hide this path from File Explorer)",
+  "modals.path.enableGhostModeRootDisabled": "Enable Ghost Mode (Not available for Vault root)",
+  "modals.path.showInUnlockMenu": "Show in Unlock Menu",
+  "modals.path.showInUnlockMenuDesc": "If enabled, this path will be listed in the Unlock Menu. Note: Paths with Ghost Mode enabled are ALWAYS listed.",
+  "modals.path.setPasswordOptionalButton": "Set Password for this path (optional)",
+  "modals.path.passwordSetButton": "Path password set ✓",
+  "modals.path.changePathPasswordButton": "Change Path Password",
+  "modals.path.setPathPasswordButton": "Set Path Password",
+  "modals.path.removePathPasswordButton": "Remove Path Password",
+  "modals.path.passwordHintOptional": "Password Hint (optional)",
+  "modals.path.passwordHint": "Password Hint",
+  "modals.path.showHintOnLockScreen": "Show hint on lock screen",
+  "modals.path.emptyPathError": "Path cannot be empty.",
+  "modals.path.invalidTimeoutError": "Timeout must be 0 or a positive number.",
+  "modals.path.duplicatePathError": "Path is already protected.",
+
+  // Modals: Recovery Code Display & Bypass
+  "modals.recoveryDisplay.title": "🔑 Secure Recovery Code Generated",
+  "modals.recoveryDisplay.description": "This recovery code acts as a Global Skeleton Key. It can bypass and unlock any locked folder or the vault itself if you forget your password.",
+  "modals.recoveryDisplay.warningTitle": "⚠️ IMPORTANT WARNING:",
+  "modals.recoveryDisplay.warningText": "Write this code down or save it in a secure password manager. For security reasons, the code is hashed before saving, and it CANNOT be shown or recovered again once you close this window.",
+  "modals.recoveryDisplay.copyButton": "Copy Code",
+  "modals.recoveryDisplay.copiedButton": "Copied!",
+  "modals.recoveryDisplay.doneButton": "Done / I Saved It",
+  "modals.recoveryBypass.title": "🔑 Emergency Recovery Bypass",
+  "modals.recoveryBypass.description": "You are currently locked out. Enter your 6-character Recovery Code to immediately bypass the lockout and unlock.",
+  "modals.recoveryBypass.submitButton": "Use Recovery Code",
+  "modals.recoveryBypass.verifyingButton": "Verifying…",
+  "modals.recoveryBypass.missingOrCorruptedError": "Recovery Code data is missing or corrupted.",
+  "modals.recoveryBypass.emptyCodeError": "Please enter your Recovery Code.",
+  "modals.recoveryBypass.corruptedVerifyError": "Recovery Code data is corrupted and cannot be verified.",
+  "modals.recoveryBypass.invalidCodeError": "Invalid Recovery Code. Please check and try again.",
+
+  // Modals: Unlock Path Menu
+  "modals.unlockPath.placeholder": "Search for a locked path to unlock...",
+} as const;
