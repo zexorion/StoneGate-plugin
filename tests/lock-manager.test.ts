@@ -7,7 +7,7 @@ import { StoneGateSettingTab } from "../src/settings/settings-tab";
 import { validateAndNormalizeSettings } from "../src/settings/settings-validation";
 import { ProtectedPath, StoneGateSettings } from "../src/types";
 import { UnlockPathModal } from "../src/ui/modals/unlock-path-modal";
-import type StoneGatePlugin from "../src/main";
+import StoneGatePlugin from "../src/main";
 
 const VALID_MASTER_HASH = "bWFzdGVyLWhhc2g=";
 const VALID_MASTER_SALT = "bWFzdGVyLXNhbHQ=";
@@ -357,5 +357,255 @@ describe("LockManager core behavior & Issue #1", () => {
     defaultModal.onChooseItem(h.settings.protectedPaths[1], fakeEvt);
     expect(h.showCalls).toHaveLength(4);
     expect(h.showCalls[3].id).toBe("ghostShared");
+  });
+
+  it("GhostManager disconnects observers when no Ghost paths are locked and tags addedNodes synchronously", () => {
+    const g = globalThis as Record<string, unknown>;
+    const prevDoc = g.activeDocument;
+    const prevMO = g.MutationObserver;
+
+    const observedTargets: unknown[] = [];
+    let activeCallback: ((mutations: MutationRecord[]) => void) | null = null;
+
+    g.MutationObserver = class {
+      constructor(cb: (mutations: MutationRecord[]) => void) {
+        activeCallback = cb;
+      }
+      observe(target: unknown) {
+        observedTargets.push(target);
+      }
+      disconnect() {}
+    };
+
+    const makeNode = (dataPath: string) => {
+      const attrs = new Map<string, string>();
+      const parent = {
+        getAttribute: (k: string) => attrs.get(k) ?? null,
+        setAttribute: (k: string, v: string) => attrs.set(k, v),
+        hasAttribute: (k: string) => attrs.has(k),
+        removeAttribute: (k: string) => attrs.delete(k),
+      };
+      const title = {
+        nodeType: 1,
+        matches: () => true,
+        querySelectorAll: () => [],
+        getAttribute: (k: string) => (k === "data-path" ? dataPath : null),
+        parentElement: parent,
+      };
+      return { attrs, parent, title };
+    };
+
+    const n1 = makeNode("GhostA");
+    const nav1 = { querySelectorAll: () => [n1.title] };
+    const nav2 = { querySelectorAll: () => [] };
+
+    g.activeDocument = {
+      body: {},
+      querySelector: (sel: string) => (sel === ".nav-files-container" ? nav1 : null),
+      querySelectorAll: (sel: string) => {
+        if (sel === ".nav-files-container") return [nav1, nav2];
+        if (sel === "[data-sg-ghost]") return n1.attrs.has("data-sg-ghost") ? [n1.parent] : [];
+        return [];
+      },
+    };
+
+    try {
+      let locked = true;
+      const settings = validateAndNormalizeSettings({
+        enabled: true,
+        protectedPaths: [
+          { id: "default", path: "/", timeoutMinutes: 3, showHint: false },
+          { id: "g1", path: "GhostA", timeoutMinutes: 3, showHint: false, enableGhostMode: true },
+        ],
+      });
+
+      const gm = new GhostManager(settings, () => locked);
+      // Observes both .nav-files-container elements, NOT document.body
+      expect(gm.isObserving()).toBe(true);
+      expect(observedTargets).toEqual([nav1, nav2]);
+      expect(n1.attrs.get("data-sg-ghost")).toBe("true");
+
+      // Synchronously tags a freshly inserted DOM node before rAF runs
+      const dynamicNode = makeNode("GhostA");
+      activeCallback?.([{ addedNodes: [dynamicNode.title] } as unknown as MutationRecord]);
+      expect(dynamicNode.attrs.get("data-sg-ghost")).toBe("true");
+
+      // Unlocking all Ghost paths disconnects observer completely (zero overhead while unlocked)
+      locked = false;
+      gm.updateStyles();
+      expect(gm.isObserving()).toBe(false);
+      expect(n1.attrs.has("data-sg-ghost")).toBe(false);
+
+      gm.dispose();
+    } finally {
+      g.activeDocument = prevDoc;
+      g.MutationObserver = prevMO;
+    }
+  });
+
+  it("IdleManager + LockManager schedule exact lazy deadlines and zero timers when nothing can expire", () => {
+    vi.useFakeTimers();
+    try {
+      const h = createTestHarness({
+        protectedPaths: [
+          { id: "default", path: "/", timeoutMinutes: 0, showHint: false },
+          { id: "short", path: "Short", timeoutMinutes: 0.5, showHint: false }, // 30s
+        ],
+      });
+      disposables.push(h.lockManager);
+
+      // All locked -> zero scheduled idle timers
+      expect(h.lockManager.hasScheduledIdleTimer()).toBe(false);
+
+      // Unlocking a timeoutMinutes=0 path still schedules zero timers
+      h.lockManager.unlock("default");
+      expect(h.lockManager.hasScheduledIdleTimer()).toBe(false);
+
+      // Unlocking a 0.5-minute (30s) path schedules one exact deadline
+      h.lockManager.unlock("short");
+      expect(h.lockManager.hasScheduledIdleTimer()).toBe(true);
+      expect(h.lockManager.isLocked("Short/a.md")).toBe(false);
+
+      // Advance 29s -> still unlocked
+      vi.advanceTimersByTime(29_000);
+      expect(h.lockManager.isLocked("Short/a.md")).toBe(false);
+
+      // Advance remaining 1.5s -> locks accurately at 30s and clears timer
+      vi.advanceTimersByTime(1_500);
+      expect(h.lockManager.isLocked("Short/a.md")).toBe(true);
+      expect(h.lockManager.hasScheduledIdleTimer()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("handlePathRename updates exact/nested paths idempotently, merges collisions fail-closed, and syncs background URL", () => {
+    const h = createTestHarness({
+      customBackgroundUrl: "Secret/wall.png",
+      protectedPaths: [
+        { id: "default", path: "/", timeoutMinutes: 3, showHint: false },
+        { id: "p1", path: "Secret", label: "Secret", timeoutMinutes: 3, showHint: false, enableGhostMode: true },
+        { id: "p2", path: "Secret/Sub", timeoutMinutes: 3, showHint: false },
+        {
+          id: "target",
+          path: "Existing",
+          timeoutMinutes: 5,
+          showHint: false,
+          passwordHash: VALID_CUSTOM_HASH,
+          passwordSalt: VALID_CUSTOM_SALT,
+        },
+      ],
+    });
+    disposables.push(h.lockManager);
+    h.lockManager.setPreviousFile("Secret/note.md");
+
+    // 1. Folder rename updates exact match, nested descendant, previousFile, and vault-relative background
+    expect(h.lockManager.handlePathRename("Secret", "Private")).toBe(true);
+    expect(h.settings.protectedPaths.map((p) => p.path)).toContain("Private");
+    expect(h.settings.protectedPaths.map((p) => p.path)).toContain("Private/Sub");
+    expect(h.settings.protectedPaths.map((p) => p.path)).not.toContain("Secret");
+    expect(h.lockManager.getPreviousFile()).toBe("Private/note.md");
+    expect(h.settings.customBackgroundUrl).toBe("Private/wall.png");
+
+    // 2. Duplicate child rename event emitted by Obsidian is a clean idempotent no-op
+    expect(h.lockManager.handlePathRename("Secret/Sub", "Private/Sub")).toBe(false);
+
+    // 3. Collision: renaming Private -> Existing merges fail-closed without dropping custom credential or Ghost Mode
+    h.lockManager.unlock("p1");
+    h.lockManager.unlock("target");
+    expect(h.lockManager.handlePathRename("Private", "Existing")).toBe(true);
+
+    const merged = h.settings.protectedPaths.find((p) => p.path === "Existing")!;
+    expect(merged).toBeDefined();
+    expect(h.settings.protectedPaths.filter((p) => p.path === "Existing")).toHaveLength(1);
+    expect(merged.enableGhostMode).toBe(true);
+    expect(merged.passwordHash).toBe(VALID_CUSTOM_HASH);
+    // Must be fail-closed (re-locked) after collision merge
+    expect(h.lockManager.isLocked("Existing/file.md")).toBe(true);
+  });
+
+  it("lock-folder on root path calls lockAll() so Ghost Mode sub-paths are also re-hidden", () => {
+    const h = createTestHarness(
+      {
+        protectedPaths: [
+          { id: "default", path: "/", timeoutMinutes: 3, showHint: false },
+          { id: "ghost1", path: "GhostA", timeoutMinutes: 3, showHint: false, enableGhostMode: true },
+        ],
+      },
+      "Public/readme.md"
+    );
+    disposables.push(h.lockManager);
+
+    h.lockManager.unlock("default");
+    h.lockManager.unlock("ghost1");
+    expect(h.lockManager.isLocked("GhostA/secret.md")).toBe(false);
+
+    const plugin = Object.create(StoneGatePlugin.prototype) as StoneGatePlugin;
+    plugin.app = h.app;
+    plugin.settings = h.settings;
+    plugin.lockManager = h.lockManager;
+
+    plugin.executeLockCurrentFolderCommand();
+
+    expect(h.lockManager.isLocked("Public/readme.md")).toBe(true);
+    expect(h.lockManager.isLocked("GhostA/secret.md")).toBe(true);
+    expect(h.showCalls).toHaveLength(1);
+  });
+
+  it("StoneGatePlugin save queue serializes writes, recovers after rejection, and immediate save cancels pending debounce", async () => {
+    vi.useFakeTimers();
+    try {
+      const h = createTestHarness();
+      disposables.push(h.lockManager);
+
+      const writes: string[] = [];
+      let failFirst = true;
+
+      const plugin = Object.create(StoneGatePlugin.prototype) as StoneGatePlugin;
+      // Initialize private fields for the prototype instance
+      Object.assign(plugin as unknown as Record<string, unknown>, {
+        app: h.app,
+        settings: h.settings,
+        lockManager: h.lockManager,
+        overlay: h.overlay,
+        saveQueue: Promise.resolve(),
+        pendingSaveTimer: null,
+        pendingSaveDirty: false,
+        ownerDoc: null,
+        ownerWin: window,
+      });
+
+      plugin.saveData = vi.fn(async (data: StoneGateSettings) => {
+        if (failFirst) {
+          failFirst = false;
+          throw new Error("disk full");
+        }
+        writes.push(data.customTitle ?? "");
+      });
+
+      // 1. Rejection on save #1 does not permanently wedge save #2
+      h.settings.customTitle = "First";
+      await expect(plugin.saveSettings()).rejects.toThrow("disk full");
+
+      h.settings.customTitle = "Recovered";
+      await expect(plugin.saveSettings()).resolves.toBeUndefined();
+      expect(writes).toEqual(["Recovered"]);
+
+      // 2. Scheduled debounced save is cancelled when immediate saveSettings() runs
+      h.settings.customTitle = "Debounced";
+      plugin.scheduleSaveSettings(300);
+      h.settings.customTitle = "Immediate";
+      await plugin.saveSettings();
+      vi.advanceTimersByTime(500);
+      expect(writes).toEqual(["Recovered", "Immediate"]);
+
+      // 3. flushPendingSave() immediately persists a dirty scheduled save
+      h.settings.customTitle = "Flushed";
+      plugin.scheduleSaveSettings(300);
+      await plugin.flushPendingSave();
+      expect(writes).toEqual(["Recovered", "Immediate", "Flushed"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -24,4 +24,12 @@ describe("crypto", () => {
     const code = generateRecoveryCode();
     expect(code).toMatch(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
   });
+
+  it("encodes only the subarray slice when uint8ArrayToBase64 receives a view with non-zero byteOffset", () => {
+    const backing = new Uint8Array([0, 1, 2, 65, 66, 67, 68, 9, 10]); // "ABCD" at offset 3..7
+    const slice = backing.subarray(3, 7);
+    expect(slice.byteOffset).toBe(3);
+    expect(slice.byteLength).toBe(4);
+    expect(uint8ArrayToBase64(slice)).toBe(window.btoa("ABCD"));
+  });
 });

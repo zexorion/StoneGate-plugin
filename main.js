@@ -85,22 +85,53 @@ var DEFAULT_SETTINGS = {
   customBackgroundBlurPx: 10
 };
 
+// src/utils/dom.ts
+function resolveOwnerDocument() {
+  if (typeof activeDocument !== "undefined" && activeDocument) {
+    return activeDocument;
+  }
+  return document;
+}
+function resolveOwnerWindow(doc) {
+  var _a;
+  return (_a = doc.defaultView) != null ? _a : window;
+}
+function isMacPlatform() {
+  if (typeof navigator === "undefined")
+    return false;
+  const platform = navigator.platform || navigator.userAgent || "";
+  return /Mac|iPhone|iPad|iPod/i.test(platform);
+}
+function schedulePrePaint(win, cb) {
+  if (typeof win.requestAnimationFrame === "function") {
+    win.requestAnimationFrame(() => cb());
+  } else {
+    void Promise.resolve().then(cb);
+  }
+}
+
 // src/managers/idle-manager.ts
+var MAX_TIMER_DELAY_MS = 2147483647;
+var MIN_TIMER_DELAY_MS = 500;
+var ACTIVITY_EVENTS = ["mousemove", "keydown", "mousedown", "touchstart"];
 var IdleManager = class {
   constructor(app, settings, callbacks) {
     this.idleTimerId = null;
     this.blurTimerId = null;
     this.lastActivityTime = Date.now();
-    this.boundActivityHandler = this.throttleActivity.bind(this);
+    this.disposed = false;
+    this.boundActivityHandler = () => {
+      this.lastActivityTime = Date.now();
+    };
     this.boundBlurHandler = this.handleWindowBlur.bind(this);
     this.boundFocusHandler = this.handleWindowFocus.bind(this);
-    // Used for throttling activity updates (max once per second)
-    this.activityUpdatePending = false;
+    this.boundVisibilityHandler = this.handleVisibilityChange.bind(this);
     this.app = app;
     this.settings = settings;
     this.callbacks = callbacks;
+    this.doc = resolveOwnerDocument();
+    this.win = resolveOwnerWindow(this.doc);
     this.setupListeners();
-    this.startIdleChecker();
   }
   updateSettings(settings) {
     this.settings = settings;
@@ -111,75 +142,86 @@ var IdleManager = class {
   getLastActivityTime() {
     return this.lastActivityTime;
   }
-  setupListeners() {
-    activeDocument.addEventListener("mousemove", this.boundActivityHandler);
-    activeDocument.addEventListener("keydown", this.boundActivityHandler);
-    activeDocument.addEventListener("mousedown", this.boundActivityHandler);
-    activeDocument.addEventListener("touchstart", this.boundActivityHandler);
-    window.addEventListener("blur", this.boundBlurHandler);
-    window.addEventListener("focus", this.boundFocusHandler);
+  hasScheduledCheck() {
+    return this.idleTimerId !== null;
   }
-  throttleActivity() {
-    if (this.activityUpdatePending)
+  /** Schedules the next idle check `delayMs` from now, or cancels it when `null`. */
+  scheduleNextCheck(delayMs) {
+    if (this.idleTimerId !== null) {
+      this.win.clearTimeout(this.idleTimerId);
+      this.idleTimerId = null;
+    }
+    if (delayMs === null || this.disposed || !Number.isFinite(delayMs))
       return;
-    this.activityUpdatePending = true;
-    window.setTimeout(() => {
-      this.lastActivityTime = Date.now();
-      this.activityUpdatePending = false;
-    }, 1e3);
+    const delay = Math.min(MAX_TIMER_DELAY_MS, Math.max(MIN_TIMER_DELAY_MS, Math.ceil(delayMs)));
+    this.idleTimerId = this.win.setTimeout(() => {
+      this.idleTimerId = null;
+      if (!this.disposed)
+        this.callbacks.onIdleLock();
+    }, delay);
   }
-  startIdleChecker() {
-    const check = () => {
-      this.callbacks.onIdleLock();
-      this.idleTimerId = window.setTimeout(check, 1e4);
-    };
-    this.idleTimerId = window.setTimeout(check, 1e4);
+  setupListeners() {
+    for (const type of ACTIVITY_EVENTS) {
+      this.doc.addEventListener(type, this.boundActivityHandler, { passive: true });
+    }
+    this.doc.addEventListener("visibilitychange", this.boundVisibilityHandler);
+    this.win.addEventListener("blur", this.boundBlurHandler);
+    this.win.addEventListener("focus", this.boundFocusHandler);
   }
   handleWindowBlur() {
     var _a;
     if (!this.settings.enabled || !this.settings.lockOnBlur)
       return;
     if (this.blurTimerId !== null) {
-      window.clearTimeout(this.blurTimerId);
+      this.win.clearTimeout(this.blurTimerId);
     }
     const gracePeriod = (_a = this.settings.blurGracePeriodSeconds) != null ? _a : 3;
     if (gracePeriod <= 0) {
       this.executeBlurLock();
     } else {
-      this.blurTimerId = window.setTimeout(() => {
-        this.executeBlurLock();
+      this.blurTimerId = this.win.setTimeout(() => {
         this.blurTimerId = null;
+        this.executeBlurLock();
       }, gracePeriod * 1e3);
     }
   }
   handleWindowFocus() {
     if (this.blurTimerId !== null) {
-      window.clearTimeout(this.blurTimerId);
+      this.win.clearTimeout(this.blurTimerId);
       this.blurTimerId = null;
+    }
+    if (!this.disposed)
+      this.callbacks.onIdleLock();
+  }
+  handleVisibilityChange() {
+    if (!this.disposed && this.doc.visibilityState === "visible") {
+      this.callbacks.onIdleLock();
     }
   }
   executeBlurLock() {
+    if (this.disposed)
+      return;
     const currentFile = this.app.workspace.getActiveFile();
     this.callbacks.onBlurLock(currentFile ? currentFile.path : null);
   }
   dispose() {
-    activeDocument.removeEventListener("mousemove", this.boundActivityHandler);
-    activeDocument.removeEventListener("keydown", this.boundActivityHandler);
-    activeDocument.removeEventListener("mousedown", this.boundActivityHandler);
-    activeDocument.removeEventListener("touchstart", this.boundActivityHandler);
-    window.removeEventListener("blur", this.boundBlurHandler);
-    window.removeEventListener("focus", this.boundFocusHandler);
+    this.disposed = true;
+    for (const type of ACTIVITY_EVENTS) {
+      this.doc.removeEventListener(type, this.boundActivityHandler);
+    }
+    this.doc.removeEventListener("visibilitychange", this.boundVisibilityHandler);
+    this.win.removeEventListener("blur", this.boundBlurHandler);
+    this.win.removeEventListener("focus", this.boundFocusHandler);
     if (this.idleTimerId !== null) {
-      window.clearTimeout(this.idleTimerId);
+      this.win.clearTimeout(this.idleTimerId);
+      this.idleTimerId = null;
     }
     if (this.blurTimerId !== null) {
-      window.clearTimeout(this.blurTimerId);
+      this.win.clearTimeout(this.blurTimerId);
+      this.blurTimerId = null;
     }
   }
 };
-
-// src/managers/ghost-manager.ts
-var import_obsidian = require("obsidian");
 
 // src/i18n/index.ts
 var obsidian = __toESM(require("obsidian"));
@@ -526,91 +568,233 @@ function validatePasswordInput(password) {
 }
 
 // src/managers/ghost-manager.ts
+var TITLE_SELECTOR = ".nav-folder-title[data-path], .nav-file-title[data-path]";
+var NAV_CONTAINER_SELECTOR = ".nav-files-container";
+var GHOST_ATTR = "data-sg-ghost";
 var GhostManager = class {
-  constructor(settings, isLocked) {
-    this.ghostModeObserver = null;
+  constructor(settings, isLocked, app) {
+    this.lockedGhostPaths = /* @__PURE__ */ new Set();
+    this.navObserver = null;
+    this.observedContainers = [];
+    this.bodyObserver = null;
+    this.layoutRef = null;
+    this.reconcileScheduled = false;
+    this.containerCheckScheduled = false;
+    this.disposed = false;
     this.settings = settings;
     this.isLocked = isLocked;
-    this.debouncedUpdateGhostMode = (0, import_obsidian.debounce)(this.updateGhostModeDOM.bind(this), 100, true);
+    this.app = app;
+    this.doc = resolveOwnerDocument();
+    this.win = resolveOwnerWindow(this.doc);
+    this.registerLayoutListener();
     this.updateStyles();
   }
   updateSettings(settings) {
     this.settings = settings;
     this.updateStyles();
   }
+  /** True while at least one DOM observer is active (exposed for diagnostics/tests). */
+  isObserving() {
+    return this.navObserver !== null || this.bodyObserver !== null;
+  }
   updateStyles() {
-    if (!this.settings.enabled) {
-      if (this.ghostModeObserver) {
-        this.ghostModeObserver.disconnect();
-        this.ghostModeObserver = null;
-      }
+    if (this.disposed)
+      return;
+    this.lockedGhostPaths = this.computeLockedGhostPaths();
+    if (this.lockedGhostPaths.size === 0) {
+      this.disconnectObservers();
       this.clearGhostModeAttributes();
       return;
     }
-    if (!this.ghostModeObserver) {
-      this.ghostModeObserver = new MutationObserver(() => {
-        this.debouncedUpdateGhostMode();
-      });
-      this.ghostModeObserver.observe(activeDocument.body, { childList: true, subtree: true });
-    }
-    this.updateGhostModeDOM();
+    this.ensureObserving();
+    this.reconcile();
   }
-  clearGhostModeAttributes() {
-    const els = activeDocument.querySelectorAll("[data-sg-ghost]");
-    els.forEach((el) => el.removeAttribute("data-sg-ghost"));
-  }
-  updateGhostModeDOM() {
-    if (!this.settings.enabled) {
-      this.clearGhostModeAttributes();
-      return;
-    }
-    const lockedPaths = /* @__PURE__ */ new Set();
+  computeLockedGhostPaths() {
+    const locked = /* @__PURE__ */ new Set();
+    if (!this.settings.enabled)
+      return locked;
     for (const path of this.settings.protectedPaths) {
+      if (!path.enableGhostMode)
+        continue;
       const normalized = normalizeProtectedPath(path.path);
       if (isRootPath(normalized))
         continue;
-      if (path.enableGhostMode && this.isLocked(normalized)) {
-        lockedPaths.add(normalized);
+      if (this.isLocked(normalized)) {
+        locked.add(normalized);
       }
     }
-    const titleElements = activeDocument.querySelectorAll(".nav-folder-title[data-path], .nav-file-title[data-path]");
-    titleElements.forEach((titleEl) => {
-      const rawPath = titleEl.getAttribute("data-path");
-      const parentEl = titleEl.parentElement;
-      if (parentEl && rawPath) {
-        const normalizedDomPath = normalizeProtectedPath(rawPath);
-        if (lockedPaths.has(normalizedDomPath)) {
-          if (parentEl.getAttribute("data-sg-ghost") !== "true") {
-            parentEl.setAttribute("data-sg-ghost", "true");
-          }
-        } else {
-          if (parentEl.hasAttribute("data-sg-ghost")) {
-            parentEl.removeAttribute("data-sg-ghost");
-          }
-        }
+    return locked;
+  }
+  registerLayoutListener() {
+    var _a;
+    const workspace = (_a = this.app) == null ? void 0 : _a.workspace;
+    if (!workspace || typeof workspace.on !== "function")
+      return;
+    this.layoutRef = workspace.on("layout-change", () => {
+      if (this.disposed || this.lockedGhostPaths.size === 0)
+        return;
+      this.ensureObserving();
+      this.scheduleReconcile();
+    });
+    if (typeof workspace.onLayoutReady === "function") {
+      workspace.onLayoutReady(() => {
+        if (this.disposed || this.lockedGhostPaths.size === 0)
+          return;
+        this.ensureObserving();
+        this.scheduleReconcile();
+      });
+    }
+  }
+  ensureObserving() {
+    const containers = Array.from(this.doc.querySelectorAll(NAV_CONTAINER_SELECTOR));
+    if (containers.length === 0) {
+      this.disconnectNavObserver();
+      if (!this.bodyObserver && this.doc.body) {
+        this.bodyObserver = new MutationObserver(() => this.scheduleContainerCheck());
+        this.bodyObserver.observe(this.doc.body, { childList: true, subtree: true });
+      }
+      return;
+    }
+    if (this.bodyObserver) {
+      this.bodyObserver.disconnect();
+      this.bodyObserver = null;
+    }
+    const unchanged = this.navObserver !== null && containers.length === this.observedContainers.length && containers.every((c, i) => c === this.observedContainers[i]);
+    if (unchanged)
+      return;
+    this.disconnectNavObserver();
+    this.navObserver = new MutationObserver((mutations) => this.handleNavMutations(mutations));
+    for (const container of containers) {
+      this.navObserver.observe(container, { childList: true, subtree: true });
+    }
+    this.observedContainers = containers;
+  }
+  scheduleContainerCheck() {
+    if (this.containerCheckScheduled)
+      return;
+    this.containerCheckScheduled = true;
+    schedulePrePaint(this.win, () => {
+      this.containerCheckScheduled = false;
+      if (this.disposed || this.lockedGhostPaths.size === 0)
+        return;
+      if (this.doc.querySelector(NAV_CONTAINER_SELECTOR)) {
+        this.ensureObserving();
+        this.reconcile();
       }
     });
   }
-  dispose() {
-    if (this.ghostModeObserver) {
-      this.ghostModeObserver.disconnect();
-      this.ghostModeObserver = null;
+  handleNavMutations(mutations) {
+    if (this.disposed || this.lockedGhostPaths.size === 0)
+      return;
+    for (const mutation of mutations) {
+      mutation.addedNodes.forEach((node) => {
+        if (node.nodeType === 1)
+          this.tagSubtree(node);
+      });
     }
+    this.scheduleReconcile();
+  }
+  tagSubtree(root) {
+    if (typeof root.matches === "function" && root.matches(TITLE_SELECTOR)) {
+      this.applyToTitle(root);
+    }
+    if (typeof root.querySelectorAll === "function") {
+      root.querySelectorAll(TITLE_SELECTOR).forEach((titleEl) => this.applyToTitle(titleEl));
+    }
+  }
+  scheduleReconcile() {
+    if (this.reconcileScheduled)
+      return;
+    this.reconcileScheduled = true;
+    schedulePrePaint(this.win, () => {
+      this.reconcileScheduled = false;
+      if (this.disposed || this.lockedGhostPaths.size === 0)
+        return;
+      this.reconcile();
+    });
+  }
+  applyToTitle(titleEl) {
+    const rawPath = titleEl.getAttribute("data-path");
+    const parentEl = titleEl.parentElement;
+    if (!parentEl || !rawPath)
+      return;
+    if (this.lockedGhostPaths.has(normalizeProtectedPath(rawPath))) {
+      if (parentEl.getAttribute(GHOST_ATTR) !== "true") {
+        parentEl.setAttribute(GHOST_ATTR, "true");
+      }
+    } else if (parentEl.hasAttribute(GHOST_ATTR)) {
+      parentEl.removeAttribute(GHOST_ATTR);
+    }
+  }
+  reconcile() {
+    const roots = this.observedContainers.length > 0 ? this.observedContainers : [this.doc];
+    for (const root of roots) {
+      root.querySelectorAll(TITLE_SELECTOR).forEach((titleEl) => this.applyToTitle(titleEl));
+    }
+  }
+  clearGhostModeAttributes() {
+    this.doc.querySelectorAll(`[${GHOST_ATTR}]`).forEach((el) => el.removeAttribute(GHOST_ATTR));
+  }
+  disconnectNavObserver() {
+    if (this.navObserver) {
+      this.navObserver.disconnect();
+      this.navObserver = null;
+    }
+    this.observedContainers = [];
+  }
+  disconnectObservers() {
+    this.disconnectNavObserver();
+    if (this.bodyObserver) {
+      this.bodyObserver.disconnect();
+      this.bodyObserver = null;
+    }
+  }
+  dispose() {
+    var _a;
+    this.disposed = true;
+    this.disconnectObservers();
+    if (this.layoutRef && ((_a = this.app) == null ? void 0 : _a.workspace) && typeof this.app.workspace.offref === "function") {
+      this.app.workspace.offref(this.layoutRef);
+    }
+    this.layoutRef = null;
     this.clearGhostModeAttributes();
   }
 };
 
 // src/managers/lock-manager.ts
+function isVaultRelativePath(value) {
+  const trimmed = value.trim();
+  if (!trimmed)
+    return false;
+  if (/^(https?:\/\/|data:|app:\/\/|blob:|obsidian:\/\/)/i.test(trimmed))
+    return false;
+  if (/^[a-zA-Z]:[\\/]/.test(trimmed) || trimmed.startsWith("\\\\") || trimmed.startsWith("/")) {
+    return false;
+  }
+  return true;
+}
+function rewritePath(normalized, oldNorm, newNorm) {
+  if (normalized === oldNorm)
+    return newNorm;
+  if (normalized.startsWith(oldNorm + "/")) {
+    return newNorm + normalized.slice(oldNorm.length);
+  }
+  return null;
+}
 var LockManager = class {
   constructor(app, settings, overlay) {
     // pathId -> timestamp when last unlocked
     this.unlockedPaths = /* @__PURE__ */ new Map();
     this.previousFile = null;
     this.isSettingsOpen = false;
+    // Pre-indexed protected paths built on updateSettings() for O(n) zero-regex matching.
+    this.rootIndexed = null;
+    this.nonRootIndexed = [];
     this.onStateChangeCallbacks = [];
     this.app = app;
     this.settings = settings;
     this.overlay = overlay;
+    this.rebuildPathIndex();
     this.idleManager = new IdleManager(app, settings, {
       onIdleLock: () => {
         this.checkTimeouts();
@@ -633,11 +817,62 @@ var LockManager = class {
         }
       }
     });
-    this.ghostManager = new GhostManager(settings, (path) => this.isLocked(path));
+    this.ghostManager = new GhostManager(settings, (path) => this.isLocked(path), app);
+    this.rescheduleIdleTimer();
+  }
+  rebuildPathIndex() {
+    let root = null;
+    const nonRoot = [];
+    for (const p of this.settings.protectedPaths) {
+      const normalized = normalizeProtectedPath(p.path);
+      if (normalized === "/") {
+        if (!root)
+          root = p;
+      } else {
+        nonRoot.push({
+          normalized,
+          prefix: normalized + "/",
+          entry: p
+        });
+      }
+    }
+    nonRoot.sort((a, b) => b.normalized.length - a.normalized.length);
+    this.rootIndexed = root;
+    this.nonRootIndexed = nonRoot;
+  }
+  /**
+   * Schedules a single timer for the earliest expiring unlocked path, or cancels timers completely
+   * when no unlocked path has a positive idle timeout (zero background wakeups).
+   */
+  rescheduleIdleTimer(now = Date.now()) {
+    if (!this.settings.enabled || this.unlockedPaths.size === 0) {
+      this.idleManager.scheduleNextCheck(null);
+      return;
+    }
+    const lastActivity = this.idleManager.getLastActivityTime();
+    let earliestRemainingMs = Infinity;
+    for (const path of this.settings.protectedPaths) {
+      if (path.timeoutMinutes <= 0)
+        continue;
+      if (!this.unlockedPaths.has(path.id))
+        continue;
+      const timeoutMs = path.timeoutMinutes * 6e4;
+      const remainingMs = timeoutMs - (now - lastActivity);
+      if (remainingMs < earliestRemainingMs) {
+        earliestRemainingMs = remainingMs;
+      }
+    }
+    if (!Number.isFinite(earliestRemainingMs)) {
+      this.idleManager.scheduleNextCheck(null);
+    } else {
+      this.idleManager.scheduleNextCheck(Math.max(0, earliestRemainingMs));
+    }
+  }
+  hasScheduledIdleTimer() {
+    return this.idleManager.hasScheduledCheck();
   }
   getRootPath() {
-    const existing = this.settings.protectedPaths.find((p) => isRootPath(p.path));
-    return existing || createDefaultRootPath();
+    return this.rootIndexed || this.settings.protectedPaths.find((p) => isRootPath(p.path)) || createDefaultRootPath();
   }
   hasCredentialForPath(path) {
     return resolveEffectiveCredential(path, this.settings).status !== "none";
@@ -651,10 +886,12 @@ var LockManager = class {
     const unlockedPath = this.settings.protectedPaths.find((p) => p.id === pathId);
     const unlockedHasCustomCredential = Boolean((unlockedPath == null ? void 0 : unlockedPath.passwordHash) || (unlockedPath == null ? void 0 : unlockedPath.passwordSalt));
     if (!unlockedPath || unlockedHasCustomCredential) {
+      this.rescheduleIdleTimer();
       return;
     }
     if (this.settings.keepGhostPathsHiddenOnMasterUnlock) {
       if (unlockedPath.enableGhostMode) {
+        this.rescheduleIdleTimer();
         return;
       }
       for (const p of this.settings.protectedPaths) {
@@ -671,13 +908,16 @@ var LockManager = class {
         }
       }
     }
+    this.rescheduleIdleTimer();
   }
   unlockPathDirect(pathId) {
     this.idleManager.recordActivity();
     this.unlock(pathId);
+    this.rescheduleIdleTimer();
   }
   updateSettings(settings) {
     this.settings = settings;
+    this.rebuildPathIndex();
     const validIds = new Set(settings.protectedPaths.map((p) => p.id));
     for (const id of Array.from(this.unlockedPaths.keys())) {
       if (!validIds.has(id)) {
@@ -690,6 +930,85 @@ var LockManager = class {
     if (!this.isSettingsOpen) {
       this.enforceLockOnActiveFile();
     }
+  }
+  /**
+   * Synchronizes protected paths, previousFile, and vault-relative customBackgroundUrl when a file or folder
+   * is renamed/moved inside Obsidian. Idempotent across multi-event folder renames; fail-closed on path collisions.
+   * Returns true if settings were modified and should be persisted.
+   */
+  handlePathRename(oldPath, newPath) {
+    const oldNorm = normalizeProtectedPath(oldPath);
+    const newNorm = normalizeProtectedPath(newPath);
+    if (isRootPath(oldNorm) || isRootPath(newNorm) || oldNorm === newNorm) {
+      return false;
+    }
+    if (this.previousFile) {
+      const rewrittenPrev = rewritePath(normalizeProtectedPath(this.previousFile), oldNorm, newNorm);
+      if (rewrittenPrev) {
+        this.previousFile = rewrittenPrev;
+      }
+    }
+    let settingsChanged = false;
+    if (this.settings.customBackgroundUrl && isVaultRelativePath(this.settings.customBackgroundUrl)) {
+      const bgNorm = normalizeProtectedPath(this.settings.customBackgroundUrl);
+      const rewrittenBg = rewritePath(bgNorm, oldNorm, newNorm);
+      if (rewrittenBg && rewrittenBg !== bgNorm) {
+        this.settings.customBackgroundUrl = rewrittenBg;
+        settingsChanged = true;
+      }
+    }
+    const byNormPath = /* @__PURE__ */ new Map();
+    for (const entry of this.settings.protectedPaths) {
+      byNormPath.set(normalizeProtectedPath(entry.path), entry);
+    }
+    const removedIds = /* @__PURE__ */ new Set();
+    const collisionLockIds = /* @__PURE__ */ new Set();
+    for (const entry of this.settings.protectedPaths) {
+      const entryNorm = normalizeProtectedPath(entry.path);
+      if (isRootPath(entryNorm))
+        continue;
+      const updated = rewritePath(entryNorm, oldNorm, newNorm);
+      if (!updated || updated === entryNorm)
+        continue;
+      settingsChanged = true;
+      const existingTarget = byNormPath.get(updated);
+      if (existingTarget && existingTarget !== entry) {
+        existingTarget.enableGhostMode = Boolean(existingTarget.enableGhostMode || entry.enableGhostMode);
+        existingTarget.showInUnlockMenu = existingTarget.enableGhostMode ? true : Boolean(existingTarget.showInUnlockMenu || entry.showInUnlockMenu);
+        const targetHasValidCustom = hasValidCredential(existingTarget.passwordHash, existingTarget.passwordSalt);
+        const movedHasAnyCustom = Boolean(entry.passwordHash || entry.passwordSalt);
+        if (!targetHasValidCustom && movedHasAnyCustom) {
+          existingTarget.passwordHash = entry.passwordHash;
+          existingTarget.passwordSalt = entry.passwordSalt;
+          if (!existingTarget.passwordHint && entry.passwordHint) {
+            existingTarget.passwordHint = entry.passwordHint;
+            existingTarget.showHint = entry.showHint;
+          }
+        }
+        if (!existingTarget.label && entry.label) {
+          existingTarget.label = entry.label;
+        }
+        removedIds.add(entry.id);
+        collisionLockIds.add(entry.id);
+        collisionLockIds.add(existingTarget.id);
+      } else {
+        byNormPath.delete(entryNorm);
+        entry.path = updated;
+        byNormPath.set(updated, entry);
+      }
+    }
+    if (removedIds.size > 0) {
+      this.settings.protectedPaths = this.settings.protectedPaths.filter((p) => !removedIds.has(p.id));
+    }
+    for (const id of collisionLockIds) {
+      this.unlockedPaths.delete(id);
+    }
+    if (settingsChanged) {
+      this.rebuildPathIndex();
+      this.ghostManager.updateStyles();
+      this.rescheduleIdleTimer();
+    }
+    return settingsChanged;
   }
   enforceLockOnActiveFile() {
     if (!this.settings.enabled || this.overlay.isVisible())
@@ -717,6 +1036,7 @@ var LockManager = class {
       this.notifyStateChange(true);
       this.ghostManager.updateStyles();
     }
+    this.rescheduleIdleTimer(now);
     const currentFile = this.app.workspace.getActiveFile();
     if (currentFile && this.isLocked(currentFile.path)) {
       const matchingPath = this.getMatchingPath(currentFile.path);
@@ -732,23 +1052,12 @@ var LockManager = class {
   }
   getMatchingPath(filePath) {
     const normalizedFile = normalizeProtectedPath(filePath);
-    let match = null;
-    let longestPathLength = -1;
-    for (const p of this.settings.protectedPaths) {
-      const normalizedProtected = normalizeProtectedPath(p.path);
-      if (normalizedProtected === "/") {
-        if (longestPathLength < 0) {
-          match = p;
-          longestPathLength = 0;
-        }
-      } else if (normalizedFile === normalizedProtected || normalizedFile.startsWith(normalizedProtected + "/")) {
-        if (normalizedProtected.length > longestPathLength) {
-          match = p;
-          longestPathLength = normalizedProtected.length;
-        }
+    for (const item of this.nonRootIndexed) {
+      if (normalizedFile === item.normalized || normalizedFile.startsWith(item.prefix)) {
+        return item.entry;
       }
     }
-    return match;
+    return this.rootIndexed;
   }
   getPreviousFile() {
     return this.previousFile;
@@ -791,16 +1100,19 @@ var LockManager = class {
     }
     this.notifyStateChange(false);
     this.ghostManager.updateStyles();
+    this.rescheduleIdleTimer(now);
   }
   lock(pathId) {
     this.unlockedPaths.delete(pathId);
     this.notifyStateChange(true);
     this.ghostManager.updateStyles();
+    this.rescheduleIdleTimer();
   }
   lockAll() {
     this.unlockedPaths.clear();
     this.notifyStateChange(true);
     this.ghostManager.updateStyles();
+    this.rescheduleIdleTimer();
   }
   onLockStateChange(callback) {
     this.onStateChangeCallbacks.push(callback);
@@ -831,32 +1143,34 @@ var LockManager = class {
 var import_obsidian3 = require("obsidian");
 
 // src/crypto.ts
+var textEncoder = new TextEncoder();
+var RECOVERY_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+var RECOVERY_CODE_LENGTH = 6;
+if (RECOVERY_CODE_ALPHABET.length !== 32 || 256 % RECOVERY_CODE_ALPHABET.length !== 0) {
+  throw new Error("StoneGate: recovery code alphabet must contain exactly 32 characters");
+}
 function generateSalt() {
   return window.crypto.getRandomValues(new Uint8Array(16));
 }
-function arrayBufferToBase64(buffer) {
-  const bytes = new Uint8Array(buffer);
+function bytesToBase64(bytes) {
   let binary = "";
   for (let i = 0; i < bytes.byteLength; i++) {
     binary += String.fromCharCode(bytes[i]);
   }
   return window.btoa(binary);
 }
-function base64ToArrayBuffer(base64) {
-  const binary_string = window.atob(base64);
-  const len = binary_string.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) {
-    bytes[i] = binary_string.charCodeAt(i);
+function base64ToBytes(base64) {
+  const binary = window.atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
   }
-  return bytes.buffer;
+  return bytes;
 }
 async function hashPassword(password, saltBytes) {
-  const encoder = new TextEncoder();
-  const passwordData = encoder.encode(password);
   const keyMaterial = await window.crypto.subtle.importKey(
     "raw",
-    passwordData,
+    textEncoder.encode(password),
     { name: "PBKDF2" },
     false,
     ["deriveBits", "deriveKey"]
@@ -872,39 +1186,36 @@ async function hashPassword(password, saltBytes) {
     256
     // 32 bytes
   );
-  return arrayBufferToBase64(derivedBits);
+  return bytesToBase64(new Uint8Array(derivedBits));
 }
 async function verifyPassword(guess, storedHashBase64, storedSaltBase64) {
-  const saltBytes = new Uint8Array(base64ToArrayBuffer(storedSaltBase64));
+  const saltBytes = base64ToBytes(storedSaltBase64);
   const guessHashBase64 = await hashPassword(guess, saltBytes);
   if (guessHashBase64.length !== storedHashBase64.length) {
     return false;
   }
-  let match = true;
+  let diff = 0;
   for (let i = 0; i < storedHashBase64.length; i++) {
-    if (guessHashBase64[i] !== storedHashBase64[i]) {
-      match = false;
-    }
+    diff |= guessHashBase64.charCodeAt(i) ^ storedHashBase64.charCodeAt(i);
   }
-  return match;
+  return diff === 0;
 }
 function uint8ArrayToBase64(bytes) {
-  return arrayBufferToBase64(bytes.buffer);
+  return bytesToBase64(bytes);
 }
 function generateRecoveryCode() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const randomValues = new Uint8Array(6);
+  const randomValues = new Uint8Array(RECOVERY_CODE_LENGTH);
   window.crypto.getRandomValues(randomValues);
   let code = "";
-  for (let i = 0; i < 6; i++) {
-    code += chars[randomValues[i] % chars.length];
+  for (let i = 0; i < RECOVERY_CODE_LENGTH; i++) {
+    code += RECOVERY_CODE_ALPHABET[randomValues[i] % RECOVERY_CODE_ALPHABET.length];
   }
   return code;
 }
 
 // src/ui/modals/recovery-modal.ts
-var import_obsidian2 = require("obsidian");
-var RecoveryCodeDisplayModal = class extends import_obsidian2.Modal {
+var import_obsidian = require("obsidian");
+var RecoveryCodeDisplayModal = class extends import_obsidian.Modal {
   constructor(app, code) {
     super(app);
     this.code = code;
@@ -932,12 +1243,12 @@ var RecoveryCodeDisplayModal = class extends import_obsidian2.Modal {
       void (async () => {
         try {
           await navigator.clipboard.writeText(this.code);
-          new import_obsidian2.Notice(t("notices.recoveryCodeCopied"));
+          new import_obsidian.Notice(t("notices.recoveryCodeCopied"));
           copyBtn.setText(t("modals.recoveryDisplay.copiedButton"));
           window.setTimeout(() => copyBtn.setText(t("modals.recoveryDisplay.copyButton")), 2e3);
         } catch (err) {
           console.error("StoneGate: failed to copy recovery code to clipboard", err);
-          new import_obsidian2.Notice(t("notices.recoveryCodeCopyFailed"));
+          new import_obsidian.Notice(t("notices.recoveryCodeCopyFailed"));
         }
       })();
     });
@@ -950,8 +1261,8 @@ var RecoveryCodeDisplayModal = class extends import_obsidian2.Modal {
     this.contentEl.empty();
   }
 };
-var RecoveryBypassModal = class extends import_obsidian2.Modal {
-  constructor(app, settings, onResult, onCloseCallback) {
+var RecoveryBypassModal = class extends import_obsidian.Modal {
+  constructor(app, settings, onResult, onCloseCallback, guard) {
     super(app);
     this.isClosed = false;
     this.isSubmitting = false;
@@ -959,6 +1270,14 @@ var RecoveryBypassModal = class extends import_obsidian2.Modal {
     this.settings = settings;
     this.onResult = onResult;
     this.onCloseCallback = onCloseCallback;
+    this.guard = guard;
+  }
+  getCooldownMessage() {
+    var _a, _b;
+    const remainingMs = (_b = (_a = this.guard) == null ? void 0 : _a.getRecoveryCooldownRemainingMs()) != null ? _b : 0;
+    if (remainingMs <= 0)
+      return null;
+    return t("overlay.lockedOutForSeconds", { seconds: Math.ceil(remainingMs / 1e3) });
   }
   onOpen() {
     this.isClosed = false;
@@ -993,6 +1312,10 @@ var RecoveryBypassModal = class extends import_obsidian2.Modal {
       input.setSelectionRange(pos, pos);
     });
     const errorEl = contentEl.createDiv("sg-recovery-error");
+    const initialCooldown = this.getCooldownMessage();
+    if (initialCooldown) {
+      errorEl.textContent = initialCooldown;
+    }
     const btnRow = contentEl.createDiv("sg-recovery-btn-row");
     const cancelBtn = btnRow.createEl("button", { text: t("common.cancel") });
     const unlockBtn = btnRow.createEl("button", { text: t("modals.recoveryBypass.submitButton"), cls: "mod-cta" });
@@ -1002,6 +1325,12 @@ var RecoveryBypassModal = class extends import_obsidian2.Modal {
       errorEl.textContent = "";
       if (!hasValidCredential(this.settings.recoveryCodeHash, this.settings.recoveryCodeSalt)) {
         errorEl.textContent = t("modals.recoveryBypass.missingOrCorruptedError");
+        return;
+      }
+      const cooldownMessage = this.getCooldownMessage();
+      if (cooldownMessage) {
+        errorEl.textContent = cooldownMessage;
+        input.value = "";
         return;
       }
       const code = input.value.trim().toUpperCase();
@@ -1034,9 +1363,25 @@ var RecoveryBypassModal = class extends import_obsidian2.Modal {
           this.close();
           this.onResult(true);
         } else {
-          errorEl.textContent = t("modals.recoveryBypass.invalidCodeError");
           input.value = "";
-          new import_obsidian2.Notice(t("notices.invalidRecoveryCode"), 4e3);
+          new import_obsidian.Notice(t("notices.invalidRecoveryCode"), 4e3);
+          if (this.guard) {
+            await this.guard.recordRecoveryFailure();
+            if (this.isClosed || this.settled)
+              return;
+            const lockedMessage = this.getCooldownMessage();
+            if (lockedMessage) {
+              errorEl.textContent = lockedMessage;
+            } else {
+              const counter = t("overlay.attemptsCounter", {
+                attempts: this.guard.getRecoveryFailedAttempts(),
+                max: this.guard.getRecoveryAttemptLimit()
+              });
+              errorEl.textContent = `${t("modals.recoveryBypass.invalidCodeError")} (${counter})`;
+            }
+          } else {
+            errorEl.textContent = t("modals.recoveryBypass.invalidCodeError");
+          }
         }
       } finally {
         this.isSubmitting = false;
@@ -1074,7 +1419,494 @@ var RecoveryBypassModal = class extends import_obsidian2.Modal {
   }
 };
 
+// src/ui/background-manager.ts
+var import_obsidian2 = require("obsidian");
+var DARK_TINT = "rgba(0, 0, 0, 0.65)";
+var MAX_CANVAS_DIMENSION = 2560;
+var JPEG_QUALITY = 0.9;
+var RESIZE_DEBOUNCE_MS = 250;
+var RESIZE_RERENDER_THRESHOLD = 0.2;
+var CUSTOM_BG_CLASS = "sg-has-custom-bg";
+function clampBlurPx(value) {
+  return Math.min(10, Math.max(2, value != null ? value : 10));
+}
+var BackgroundManager = class {
+  constructor(app, doc, win, container, layer) {
+    this.generation = 0;
+    this.appliedKey = "";
+    this.pendingKey = null;
+    this.activeBlobUrl = null;
+    this.pendingBlobUrls = /* @__PURE__ */ new Set();
+    this.lastRaw = "";
+    this.lastBlur = 10;
+    this.layoutRetryScheduled = false;
+    this.disposed = false;
+    this.canvasRender = null;
+    this.resizeTimer = null;
+    this.resizeListening = false;
+    this.boundResize = () => this.handleResize();
+    this.app = app;
+    this.doc = doc;
+    this.win = win;
+    this.container = container;
+    this.layer = layer;
+  }
+  /** Applies the background. Idempotent: repeated calls with unchanged inputs do no DOM or network work. */
+  apply(rawUrl, blurPx) {
+    var _a;
+    if (this.disposed)
+      return;
+    const raw = (rawUrl != null ? rawUrl : "").trim();
+    const blur = clampBlurPx(blurPx);
+    this.lastRaw = raw;
+    this.lastBlur = blur;
+    if (!raw) {
+      if (this.appliedKey || this.pendingKey !== null) {
+        this.clear();
+      }
+      return;
+    }
+    let resolved;
+    try {
+      resolved = this.resolve(raw);
+    } catch (e) {
+      console.warn("StoneGate: background url resolution failed:", e);
+      resolved = { url: "", provisional: !this.isLayoutReady() };
+    }
+    if (resolved.provisional) {
+      this.scheduleLayoutRetry();
+    }
+    if (!resolved.url) {
+      this.clear();
+      return;
+    }
+    const key = `${resolved.url}\0${blur}`;
+    if (key === ((_a = this.pendingKey) != null ? _a : this.appliedKey)) {
+      return;
+    }
+    this.load(resolved.url, blur, key);
+  }
+  dispose() {
+    this.disposed = true;
+    this.generation++;
+    this.pendingKey = null;
+    this.setResizeListening(false);
+    this.revokeActiveBlob();
+    for (const url of this.pendingBlobUrls) {
+      this.revoke(url);
+    }
+    this.pendingBlobUrls.clear();
+    this.container.removeClass(CUSTOM_BG_CLASS);
+  }
+  // ---------------------------------------------------------------------------
+  // Resolution
+  // ---------------------------------------------------------------------------
+  isLayoutReady() {
+    var _a;
+    return Boolean((_a = this.app.workspace) == null ? void 0 : _a.layoutReady);
+  }
+  resolve(raw) {
+    const layoutReady = this.isLayoutReady();
+    if (/^(https?:\/\/|data:|app:\/\/|blob:)/i.test(raw)) {
+      return { url: raw, provisional: false };
+    }
+    if (/^obsidian:\/\//i.test(raw)) {
+      const target = this.parseObsidianUri(raw);
+      if (target) {
+        const file2 = this.findVaultFile(target);
+        if (file2)
+          return { url: this.app.vault.getResourcePath(file2), provisional: false };
+        if (!layoutReady) {
+          const fast = this.adapterResourcePath(target);
+          if (fast)
+            return { url: fast, provisional: true };
+        }
+      }
+      return { url: raw, provisional: !layoutReady };
+    }
+    const file = this.findVaultFile(raw);
+    if (file) {
+      return { url: this.app.vault.getResourcePath(file), provisional: false };
+    }
+    const isWindowsAbsolute = /^[a-zA-Z]:[\\/]/.test(raw) || raw.startsWith("\\\\");
+    const isPosixAbsolute = raw.startsWith("/");
+    if (isWindowsAbsolute || isPosixAbsolute) {
+      const normalized = raw.replace(/\\/g, "/");
+      return {
+        url: normalized.startsWith("/") ? `app://local${normalized}` : `app://local/${normalized}`,
+        provisional: false
+      };
+    }
+    if (!layoutReady) {
+      const fast = this.adapterResourcePath(raw);
+      if (fast)
+        return { url: fast, provisional: true };
+    }
+    return { url: raw, provisional: !layoutReady };
+  }
+  parseObsidianUri(raw) {
+    try {
+      const parsed = new URL(raw);
+      const filePath = parsed.searchParams.get("file") || parsed.searchParams.get("path");
+      return filePath ? decodeURIComponent(filePath) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  findVaultFile(path) {
+    var _a, _b, _c, _d;
+    try {
+      const file = ((_b = (_a = this.app.metadataCache) == null ? void 0 : _a.getFirstLinkpathDest) == null ? void 0 : _b.call(_a, path, "")) || ((_d = (_c = this.app.vault) == null ? void 0 : _c.getAbstractFileByPath) == null ? void 0 : _d.call(_c, path));
+      return file instanceof import_obsidian2.TFile ? file : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  adapterResourcePath(path) {
+    var _a;
+    try {
+      const adapter = (_a = this.app.vault) == null ? void 0 : _a.adapter;
+      if (!adapter || typeof adapter.getResourcePath !== "function")
+        return null;
+      const normalized = normalizeProtectedPath(path);
+      if (normalized === "/")
+        return null;
+      return adapter.getResourcePath(normalized) || null;
+    } catch (e) {
+      return null;
+    }
+  }
+  scheduleLayoutRetry() {
+    if (this.layoutRetryScheduled)
+      return;
+    const workspace = this.app.workspace;
+    if (!workspace || typeof workspace.onLayoutReady !== "function")
+      return;
+    this.layoutRetryScheduled = true;
+    workspace.onLayoutReady(() => {
+      this.layoutRetryScheduled = false;
+      if (this.disposed)
+        return;
+      this.apply(this.lastRaw, this.lastBlur);
+    });
+  }
+  // ---------------------------------------------------------------------------
+  // Loading & rendering
+  // ---------------------------------------------------------------------------
+  isCurrent(gen) {
+    return !this.disposed && gen === this.generation;
+  }
+  getImageConstructor() {
+    return this.win.Image;
+  }
+  load(url, blur, key) {
+    const gen = ++this.generation;
+    this.pendingKey = key;
+    if (!this.getImageConstructor()) {
+      this.commitCss(url, blur, key, gen);
+      return;
+    }
+    void this.loadAsync(url, blur, key, gen).catch((e) => {
+      console.warn("StoneGate: background load failed:", e);
+      if (this.isCurrent(gen))
+        this.commitCss(url, blur, key, gen);
+    });
+  }
+  async loadAsync(url, blur, key, gen) {
+    const isHttp = /^https?:\/\//i.test(url);
+    const canRasterize = this.canRasterize(url);
+    let img = null;
+    let tryRasterize = canRasterize;
+    if (canRasterize && !/^(data:|blob:)/i.test(url)) {
+      img = await this.loadImage(url, true);
+      if (!this.isCurrent(gen))
+        return;
+      if (!img && isHttp) {
+        tryRasterize = false;
+      }
+    }
+    if (!img) {
+      img = await this.loadImage(url, false);
+      if (!this.isCurrent(gen))
+        return;
+    }
+    if (!img) {
+      this.commitFailure(key, gen);
+      return;
+    }
+    if (tryRasterize) {
+      try {
+        const rendered = await this.rasterize(img, blur, gen);
+        if (rendered) {
+          await this.commitCanvas(rendered.blobUrl, rendered.state, key, gen);
+          return;
+        }
+      } catch (e) {
+      }
+      if (!this.isCurrent(gen))
+        return;
+    }
+    this.commitCss(url, blur, key, gen);
+  }
+  canRasterize(url) {
+    if (this.isAnimatedOrVector(url))
+      return false;
+    const ctx = this.win.CanvasRenderingContext2D;
+    if (typeof ctx === "undefined" || !ctx.prototype || !("filter" in ctx.prototype))
+      return false;
+    return true;
+  }
+  isAnimatedOrVector(url) {
+    if (/^data:image\/(gif|svg\+xml)/i.test(url))
+      return true;
+    if (/^data:/i.test(url))
+      return false;
+    const pathOnly = url.split(/[?#]/)[0].toLowerCase();
+    return pathOnly.endsWith(".gif") || pathOnly.endsWith(".svg");
+  }
+  loadImage(url, cors) {
+    const ImageCtor = this.getImageConstructor();
+    if (!ImageCtor)
+      return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const img = new ImageCtor();
+      if (cors)
+        img.crossOrigin = "anonymous";
+      img.decoding = "async";
+      img.onload = () => {
+        const decoded = typeof img.decode === "function" ? img.decode().catch(() => void 0) : Promise.resolve();
+        void decoded.then(() => resolve(img));
+      };
+      img.onerror = () => resolve(null);
+      img.src = url;
+    });
+  }
+  computeGeometry(naturalWidth, naturalHeight, blurCss) {
+    const vw = Math.max(1, this.win.innerWidth || 1920);
+    const vh = Math.max(1, this.win.innerHeight || 1080);
+    const coverScale = Math.max(vw / naturalWidth, vh / naturalHeight);
+    const scale = Math.min(1, coverScale, MAX_CANVAS_DIMENSION / Math.max(naturalWidth, naturalHeight));
+    const cw = Math.max(1, Math.round(naturalWidth * scale));
+    const ch = Math.max(1, Math.round(naturalHeight * scale));
+    const displayScale = Math.max(vw / cw, vh / ch);
+    return { cw, ch, blurCanvas: blurCss / displayScale };
+  }
+  createCanvas(width, height) {
+    const canvas = this.doc.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx)
+      throw new Error("2d context unavailable");
+    return { canvas, ctx };
+  }
+  releaseCanvas(canvas) {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+  async rasterize(img, blurCss, gen) {
+    var _a;
+    const naturalWidth = img.naturalWidth;
+    const naturalHeight = img.naturalHeight;
+    if (!naturalWidth || !naturalHeight)
+      return null;
+    const geometry = this.computeGeometry(naturalWidth, naturalHeight, blurCss);
+    const { cw, ch, blurCanvas } = geometry;
+    const base = this.createCanvas(cw, ch);
+    base.ctx.imageSmoothingEnabled = true;
+    base.ctx.imageSmoothingQuality = "high";
+    base.ctx.drawImage(img, 0, 0, cw, ch);
+    const pad = Math.ceil(blurCanvas * 3) + 2;
+    const padded = this.createCanvas(cw + pad * 2, ch + pad * 2);
+    const p = padded.ctx;
+    const src = base.canvas;
+    p.drawImage(src, pad, pad);
+    p.drawImage(src, 0, 0, 1, ch, 0, pad, pad, ch);
+    p.drawImage(src, cw - 1, 0, 1, ch, cw + pad, pad, pad, ch);
+    p.drawImage(src, 0, 0, cw, 1, pad, 0, cw, pad);
+    p.drawImage(src, 0, ch - 1, cw, 1, pad, ch + pad, cw, pad);
+    p.drawImage(src, 0, 0, 1, 1, 0, 0, pad, pad);
+    p.drawImage(src, cw - 1, 0, 1, 1, cw + pad, 0, pad, pad);
+    p.drawImage(src, 0, ch - 1, 1, 1, 0, ch + pad, pad, pad);
+    p.drawImage(src, cw - 1, ch - 1, 1, 1, cw + pad, ch + pad, pad, pad);
+    this.releaseCanvas(base.canvas);
+    const out = this.createCanvas(cw, ch);
+    out.ctx.filter = `blur(${blurCanvas}px)`;
+    out.ctx.drawImage(padded.canvas, -pad, -pad);
+    out.ctx.filter = "none";
+    out.ctx.fillStyle = DARK_TINT;
+    out.ctx.fillRect(0, 0, cw, ch);
+    this.releaseCanvas(padded.canvas);
+    const blob = await new Promise((resolve, reject) => {
+      try {
+        out.canvas.toBlob((b) => resolve(b), "image/jpeg", JPEG_QUALITY);
+      } catch (e) {
+        reject(e);
+      }
+    }).finally(() => this.releaseCanvas(out.canvas));
+    if (!blob)
+      return null;
+    const urlApi = (_a = this.win.URL) != null ? _a : URL;
+    const blobUrl = urlApi.createObjectURL(blob);
+    if (!this.isCurrent(gen)) {
+      this.revoke(blobUrl);
+      return null;
+    }
+    this.pendingBlobUrls.add(blobUrl);
+    return {
+      blobUrl,
+      state: { naturalWidth, naturalHeight, blurCss, geometry }
+    };
+  }
+  async commitCanvas(blobUrl, state, key, gen) {
+    const preload = await this.loadImage(blobUrl, false);
+    if (!this.isCurrent(gen) || !preload) {
+      this.pendingBlobUrls.delete(blobUrl);
+      this.revoke(blobUrl);
+      if (this.isCurrent(gen)) {
+        throw new Error("pre-blurred bitmap failed to decode");
+      }
+      return;
+    }
+    this.layer.setCssStyles({
+      backgroundImage: `url('${escapeCssUrl(blobUrl)}')`,
+      backgroundSize: "cover",
+      backgroundPosition: "center",
+      filter: "",
+      transform: "",
+      webkitTransform: ""
+    });
+    this.pendingBlobUrls.delete(blobUrl);
+    const previous = this.activeBlobUrl;
+    this.activeBlobUrl = blobUrl;
+    if (previous && previous !== blobUrl)
+      this.revoke(previous);
+    this.container.addClass(CUSTOM_BG_CLASS);
+    this.appliedKey = key;
+    this.pendingKey = null;
+    this.canvasRender = state;
+    this.setResizeListening(true);
+  }
+  commitCss(url, blur, key, gen) {
+    if (!this.isCurrent(gen))
+      return;
+    const safeUrl = escapeCssUrl(url);
+    this.layer.setCssStyles({
+      backgroundImage: `linear-gradient(${DARK_TINT}, ${DARK_TINT}), url('${safeUrl}')`,
+      backgroundSize: "cover",
+      backgroundPosition: "center",
+      filter: `blur(${blur}px)`,
+      transform: "scale(1.1)",
+      webkitTransform: "scale(1.1)"
+    });
+    this.revokeActiveBlob();
+    this.container.addClass(CUSTOM_BG_CLASS);
+    this.appliedKey = key;
+    this.pendingKey = null;
+    this.canvasRender = null;
+    this.setResizeListening(false);
+  }
+  commitFailure(key, gen) {
+    if (!this.isCurrent(gen))
+      return;
+    this.resetLayer();
+    this.revokeActiveBlob();
+    this.container.removeClass(CUSTOM_BG_CLASS);
+    this.appliedKey = key;
+    this.pendingKey = null;
+    this.canvasRender = null;
+    this.setResizeListening(false);
+  }
+  clear() {
+    this.generation++;
+    this.pendingKey = null;
+    this.appliedKey = "";
+    this.canvasRender = null;
+    this.resetLayer();
+    this.revokeActiveBlob();
+    this.container.removeClass(CUSTOM_BG_CLASS);
+    this.setResizeListening(false);
+  }
+  resetLayer() {
+    this.layer.setCssStyles({
+      backgroundImage: "",
+      backgroundSize: "",
+      backgroundPosition: "",
+      filter: "",
+      transform: "",
+      webkitTransform: ""
+    });
+  }
+  // ---------------------------------------------------------------------------
+  // Resize handling & Blob URL lifecycle
+  // ---------------------------------------------------------------------------
+  setResizeListening(listen) {
+    if (listen === this.resizeListening)
+      return;
+    this.resizeListening = listen;
+    if (listen) {
+      this.win.addEventListener("resize", this.boundResize, { passive: true });
+    } else {
+      this.win.removeEventListener("resize", this.boundResize);
+      if (this.resizeTimer !== null) {
+        this.win.clearTimeout(this.resizeTimer);
+        this.resizeTimer = null;
+      }
+    }
+  }
+  handleResize() {
+    if (this.resizeTimer !== null)
+      this.win.clearTimeout(this.resizeTimer);
+    this.resizeTimer = this.win.setTimeout(() => {
+      this.resizeTimer = null;
+      const state = this.canvasRender;
+      if (!state || this.disposed)
+        return;
+      const next = this.computeGeometry(state.naturalWidth, state.naturalHeight, state.blurCss);
+      const prev = state.geometry;
+      const blurDelta = Math.abs(next.blurCanvas - prev.blurCanvas) / Math.max(prev.blurCanvas, 1e-3);
+      const grew = next.cw > prev.cw * (1 + RESIZE_RERENDER_THRESHOLD);
+      if (blurDelta > RESIZE_RERENDER_THRESHOLD || grew) {
+        this.appliedKey = "";
+        this.pendingKey = null;
+        this.apply(this.lastRaw, this.lastBlur);
+      }
+    }, RESIZE_DEBOUNCE_MS);
+  }
+  revokeActiveBlob() {
+    if (this.activeBlobUrl) {
+      this.revoke(this.activeBlobUrl);
+      this.activeBlobUrl = null;
+    }
+  }
+  revoke(url) {
+    var _a;
+    try {
+      const urlApi = (_a = this.win.URL) != null ? _a : URL;
+      urlApi.revokeObjectURL(url);
+    } catch (e) {
+    }
+  }
+};
+
 // src/overlay.ts
+var DEFAULT_RECOVERY_ATTEMPT_LIMIT = 5;
+var MIN_RECOVERY_COOLDOWN_SECONDS = 30;
+function isTextCompositionEvent(e) {
+  return e.isComposing || e.key === "Process" || e.key === "Dead" || e.keyCode === 229;
+}
+function isEditingShortcut(e, keyLower) {
+  return (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && ["a", "c", "v", "x", "z", "y"].includes(keyLower);
+}
+function isAltGraphPrintable(e) {
+  if (e.metaKey || e.key.length !== 1)
+    return false;
+  const altGraph = typeof e.getModifierState === "function" && e.getModifierState("AltGraph");
+  return altGraph || e.ctrlKey && e.altKey && !/^[a-z0-9]$/i.test(e.key);
+}
+function isMacOptionPrintable(e) {
+  return e.altKey && !e.ctrlKey && !e.metaKey && e.key.length === 1 && isMacPlatform();
+}
 var LockOverlay = class {
   constructor(app, settings, saveSettings) {
     this.containerEl = null;
@@ -1089,6 +1921,7 @@ var LockOverlay = class {
     this.appNameEl = null;
     this.titleEl = null;
     this.hintEl = null;
+    this.background = null;
     this.currentCallback = null;
     this.currentPath = null;
     this.previousFile = null;
@@ -1101,121 +1934,45 @@ var LockOverlay = class {
     this.isRecoveryPromptOpen = false;
     this.isShowing = false;
     this.isVerifying = false;
+    this.disposed = false;
+    this.listenersAttached = false;
     this.lockScope = null;
     this.scopeActive = false;
+    // Recovery code brute-force protection (kept on the overlay so closing/reopening the modal can't reset it).
+    this.recoveryFailedAttempts = 0;
+    this.recoveryCooldownUntil = 0;
     this.app = app;
     this.settings = settings;
     this.saveSettings = saveSettings;
+    this.doc = resolveOwnerDocument();
+    this.win = resolveOwnerWindow(this.doc);
     this.createOverlay();
-  }
-  handleWindowFocusReturn() {
-    if (!this.isVisible())
-      return;
-    const isLockedOut = this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil;
-    if (isLockedOut || this.isVerifying)
-      return;
-    window.setTimeout(() => {
-      if (this.isVisible() && !this.isVerifying && this.inputEl) {
-        this.inputEl.focus();
-      }
-    }, 50);
+    this.applyBackground();
   }
   updateSettings(settings) {
     this.settings = settings;
-    this.applyBackgroundStyles();
+    this.applyBackground();
     this.syncTitleBarClass();
+  }
+  applyBackground() {
+    var _a;
+    (_a = this.background) == null ? void 0 : _a.apply(this.settings.customBackgroundUrl, this.settings.customBackgroundBlurPx);
   }
   syncTitleBarClass() {
     if (this.isShowing && this.settings.showFullTitleBar) {
-      activeDocument.body.addClass("sg-full-titlebar");
+      this.doc.body.addClass("sg-full-titlebar");
     } else {
-      activeDocument.body.removeClass("sg-full-titlebar");
+      this.doc.body.removeClass("sg-full-titlebar");
     }
   }
-  resolveBackgroundUrl(url) {
-    if (!url)
-      return "";
-    url = url.trim();
-    if (/^(https?:\/\/|data:|app:\/\/)/i.test(url)) {
-      return url;
-    }
-    if (url.startsWith("obsidian://")) {
-      try {
-        const parsed = new URL(url);
-        const filePath = parsed.searchParams.get("file") || parsed.searchParams.get("path");
-        if (filePath) {
-          const file2 = this.app.metadataCache.getFirstLinkpathDest(decodeURIComponent(filePath), "") || this.app.vault.getAbstractFileByPath(decodeURIComponent(filePath));
-          if (file2 && file2 instanceof import_obsidian3.TFile) {
-            return this.app.vault.getResourcePath(file2);
-          }
-        }
-      } catch (e) {
-      }
-    }
-    const file = this.app.metadataCache.getFirstLinkpathDest(url, "") || this.app.vault.getAbstractFileByPath(url);
-    if (file && file instanceof import_obsidian3.TFile) {
-      return this.app.vault.getResourcePath(file);
-    }
-    const isWindowsAbsolute = /^[a-zA-Z]:[\\/]/i.test(url) || url.startsWith("\\\\");
-    const isPosixAbsolute = url.startsWith("/");
-    if (isWindowsAbsolute || isPosixAbsolute) {
-      const normalizedPath = url.replace(/\\/g, "/");
-      if (normalizedPath.startsWith("/")) {
-        return `app://local${normalizedPath}`;
-      } else {
-        return `app://local/${normalizedPath}`;
-      }
-    }
-    return url;
-  }
-  applyBackgroundStyles() {
-    var _a;
-    if (!this.containerEl || !this.bgLayerEl)
-      return;
-    const bgUrlSetting = this.settings.customBackgroundUrl;
-    if (!bgUrlSetting) {
-      this.bgLayerEl.setCssStyles({
-        backgroundImage: "",
-        backgroundSize: "",
-        backgroundPosition: "",
-        filter: "",
-        transform: "",
-        webkitTransform: ""
-      });
-      return;
-    }
-    let resolvedUrl = "";
-    try {
-      resolvedUrl = this.resolveBackgroundUrl(bgUrlSetting);
-    } catch (e) {
-      console.warn("StoneGate: Background url resolution threw error:", e);
-    }
-    if (resolvedUrl) {
-      const blurPx = Math.min(10, Math.max(2, (_a = this.settings.customBackgroundBlurPx) != null ? _a : 10));
-      const safeUrl = escapeCssUrl(resolvedUrl);
-      this.bgLayerEl.setCssStyles({
-        backgroundImage: `linear-gradient(rgba(0, 0, 0, 0.65), rgba(0, 0, 0, 0.65)), url('${safeUrl}')`,
-        backgroundSize: "cover",
-        backgroundPosition: "center",
-        filter: `blur(${blurPx}px)`,
-        transform: "scale(1.1)",
-        webkitTransform: "scale(1.1)"
-      });
-    } else {
-      this.bgLayerEl.setCssStyles({
-        backgroundImage: "",
-        backgroundSize: "",
-        backgroundPosition: "",
-        filter: "",
-        transform: "",
-        webkitTransform: ""
-      });
-    }
+  isLockedOut() {
+    return Boolean(this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil);
   }
   createOverlay() {
-    this.containerEl = activeDocument.createElement("div");
+    this.containerEl = this.doc.createElement("div");
     this.containerEl.addClass("sg-overlay-container", "sg-overlay-hidden");
     this.bgLayerEl = this.containerEl.createDiv("sg-background-layer");
+    this.background = new BackgroundManager(this.app, this.doc, this.win, this.containerEl, this.bgLayerEl);
     const card = this.containerEl.createDiv("sg-overlay-card");
     this.appNameEl = card.createEl("div", { text: "StoneGate", cls: "sg-app-name" });
     this.titleEl = card.createEl("h2", { cls: "sg-title" });
@@ -1232,11 +1989,7 @@ var LockOverlay = class {
         return;
       const isPassword = this.inputEl.type === "password";
       this.inputEl.type = isPassword ? "text" : "password";
-      if (isPassword) {
-        (0, import_obsidian3.setIcon)(eyeToggle, "eye-off");
-      } else {
-        (0, import_obsidian3.setIcon)(eyeToggle, "eye");
-      }
+      (0, import_obsidian3.setIcon)(eyeToggle, isPassword ? "eye-off" : "eye");
     });
     this.hintEl = card.createDiv("sg-hint");
     this.submitBtnEl = card.createEl("button", {
@@ -1262,38 +2015,48 @@ var LockOverlay = class {
     this.containerEl.addEventListener("keydown", (e) => {
       e.stopPropagation();
     });
-    activeDocument.body.appendChild(this.containerEl);
+    this.doc.body.appendChild(this.containerEl);
     this.observer = new MutationObserver((mutations) => {
-      mutations.forEach((mutation) => {
-        if (mutation.type === "childList") {
-          const removedNodes = Array.from(mutation.removedNodes);
-          if (this.containerEl && removedNodes.includes(this.containerEl)) {
-            activeDocument.body.appendChild(this.containerEl);
-          }
+      if (this.disposed || !this.containerEl)
+        return;
+      for (const mutation of mutations) {
+        if (mutation.type !== "childList")
+          continue;
+        if (Array.from(mutation.removedNodes).includes(this.containerEl)) {
+          this.doc.body.appendChild(this.containerEl);
+          return;
         }
-      });
+      }
     });
-    this.observer.observe(activeDocument.body, { childList: true });
+    this.observer.observe(this.doc.body, { childList: true });
+  }
+  getRecoveryInput() {
+    var _a;
+    const recoveryModal = this.doc.querySelector(".sg-recovery-modal-container");
+    return (_a = recoveryModal == null ? void 0 : recoveryModal.querySelector("input")) != null ? _a : null;
   }
   handleKeydown(e) {
+    var _a;
     if (!this.isVisible())
       return;
-    const keyLower = e.key.toLowerCase();
-    const isDevToolsShortcut = e.key === "F12" || (e.ctrlKey || e.metaKey) && e.shiftKey && ["i", "j", "c"].includes(keyLower) || (e.ctrlKey || e.metaKey) && e.altKey && ["i", "j", "c"].includes(keyLower) || (e.ctrlKey || e.metaKey) && ["r", "w"].includes(keyLower);
+    const key = (_a = e.key) != null ? _a : "";
+    const keyLower = key.toLowerCase();
+    const isDevToolsShortcut = key === "F12" || (e.ctrlKey || e.metaKey) && e.shiftKey && ["i", "j", "c"].includes(keyLower) || (e.ctrlKey || e.metaKey) && e.altKey && ["i", "j", "c"].includes(keyLower) || (e.ctrlKey || e.metaKey) && ["r", "w"].includes(keyLower);
     if (isDevToolsShortcut) {
       e.stopPropagation();
       e.preventDefault();
       return;
     }
-    const isRecoveryModalOpen = !!activeDocument.querySelector(".sg-recovery-modal-container");
-    const recoveryModal = activeDocument.querySelector(".sg-recovery-modal-container");
-    const recoveryInput = recoveryModal == null ? void 0 : recoveryModal.querySelector("input");
-    const activeEl = activeDocument.activeElement;
-    const isFocusOnOurInput = activeEl === this.inputEl || recoveryInput && activeEl === recoveryInput;
+    const recoveryInput = this.getRecoveryInput();
+    const isRecoveryModalOpen = recoveryInput !== null || !!this.doc.querySelector(".sg-recovery-modal-container");
+    const activeEl = this.doc.activeElement;
+    const isFocusOnOurInput = activeEl === this.inputEl || recoveryInput !== null && activeEl === recoveryInput;
+    if (isFocusOnOurInput && isTextCompositionEvent(e)) {
+      return;
+    }
     const hasModifier = e.ctrlKey || e.metaKey || e.altKey;
     if (hasModifier) {
-      const isEditingShortcut = !e.shiftKey && ["a", "c", "v", "x", "z", "y"].includes(keyLower);
-      if (isFocusOnOurInput && isEditingShortcut) {
+      if (isFocusOnOurInput && (isEditingShortcut(e, keyLower) || isAltGraphPrintable(e) || isMacOptionPrintable(e))) {
         return;
       }
       e.stopPropagation();
@@ -1305,15 +2068,12 @@ var LockOverlay = class {
       e.preventDefault();
       if (isRecoveryModalOpen && recoveryInput) {
         recoveryInput.focus();
-      } else if (this.inputEl) {
-        const isLockedOut = this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil;
-        if (!isLockedOut && !this.isVerifying) {
-          this.inputEl.focus();
-        }
+      } else if (this.inputEl && !this.isLockedOut() && !this.isVerifying) {
+        this.inputEl.focus();
       }
       return;
     }
-    if (e.key === "Enter") {
+    if (key === "Enter") {
       if (isRecoveryModalOpen) {
         return;
       }
@@ -1322,36 +2082,62 @@ var LockOverlay = class {
       void this.submit();
       return;
     }
-    if (e.key === "Escape") {
+    if (key === "Escape") {
       e.stopPropagation();
       e.preventDefault();
-      return;
     }
   }
   handleFocus(e) {
     if (!this.isVisible())
       return;
-    const isRecoveryModalOpen = !!activeDocument.querySelector(".sg-recovery-modal-container");
-    const recoveryModal = activeDocument.querySelector(".sg-recovery-modal-container");
-    const recoveryInput = recoveryModal == null ? void 0 : recoveryModal.querySelector("input");
-    if (isRecoveryModalOpen && recoveryInput) {
+    const recoveryInput = this.getRecoveryInput();
+    if (recoveryInput) {
       if (e.target !== recoveryInput) {
         e.stopPropagation();
         recoveryInput.focus();
       }
     } else if (this.inputEl && e.target !== this.inputEl) {
-      const isLockedOut = this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil;
-      if (!isLockedOut && !this.isVerifying) {
+      if (!this.isLockedOut() && !this.isVerifying) {
         e.stopPropagation();
         this.inputEl.focus();
       }
     }
   }
+  handleWindowFocusReturn() {
+    if (!this.isVisible())
+      return;
+    if (this.isLockedOut() || this.isVerifying)
+      return;
+    this.win.setTimeout(() => {
+      if (!this.disposed && this.isVisible() && !this.isVerifying && this.inputEl) {
+        this.inputEl.focus();
+      }
+    }, 50);
+  }
+  setWorkspacePointerEvents(disabled) {
+    const workspace = this.doc.body.querySelector(".workspace");
+    if (workspace)
+      workspace.setCssStyles({ pointerEvents: disabled ? "none" : "" });
+  }
+  attachListeners() {
+    if (this.listenersAttached)
+      return;
+    this.listenersAttached = true;
+    this.win.addEventListener("keydown", this.boundHandleKeydown, { capture: true });
+    this.doc.addEventListener("focus", this.boundHandleFocus, true);
+    this.win.addEventListener("focus", this.boundHandleWindowFocus);
+  }
+  detachListeners() {
+    this.listenersAttached = false;
+    this.win.removeEventListener("keydown", this.boundHandleKeydown, { capture: true });
+    this.doc.removeEventListener("focus", this.boundHandleFocus, true);
+    this.win.removeEventListener("focus", this.boundHandleWindowFocus);
+  }
   show(path, previousFile, callback) {
-    if (!this.containerEl)
+    if (!this.containerEl || this.disposed)
       return;
     if (this.hideTimer !== null) {
-      window.clearTimeout(this.hideTimer);
+      this.win.clearTimeout(this.hideTimer);
       this.hideTimer = null;
     }
     this.isShowing = true;
@@ -1385,25 +2171,20 @@ var LockOverlay = class {
       hintText = this.settings.passwordHint;
     }
     this.hintEl.textContent = hintText;
+    this.applyBackground();
     this.containerEl.removeClass("sg-overlay-hidden");
     this.containerEl.removeClass("sg-overlay-fade-out");
     this.containerEl.addClass("sg-overlay-fade-in");
-    activeDocument.body.addClass("sg-locked");
+    this.doc.body.addClass("sg-locked");
     this.syncTitleBarClass();
-    const disableWorkspacePointerEvents = () => {
-      if (!this.isShowing)
-        return;
-      const workspace = activeDocument.body.querySelector(".workspace");
-      if (workspace)
-        workspace.setCssStyles({ pointerEvents: "none" });
-    };
-    disableWorkspacePointerEvents();
+    this.setWorkspacePointerEvents(true);
     if (!this.app.workspace.layoutReady) {
-      this.app.workspace.onLayoutReady(() => disableWorkspacePointerEvents());
+      this.app.workspace.onLayoutReady(() => {
+        if (!this.disposed && this.isShowing)
+          this.setWorkspacePointerEvents(true);
+      });
     }
-    window.addEventListener("keydown", this.boundHandleKeydown, { capture: true });
-    activeDocument.addEventListener("focus", this.boundHandleFocus, true);
-    window.addEventListener("focus", this.boundHandleWindowFocus);
+    this.attachListeners();
     if (!this.lockScope) {
       this.lockScope = new import_obsidian3.Scope();
     }
@@ -1411,23 +2192,16 @@ var LockOverlay = class {
       this.app.keymap.pushScope(this.lockScope);
       this.scopeActive = true;
     }
-    if (this.app.workspace.layoutReady) {
-      this.applyBackgroundStyles();
-    } else {
-      this.app.workspace.onLayoutReady(() => {
-        this.applyBackgroundStyles();
-      });
-    }
     if (this.inputEl) {
       this.inputEl.value = "";
       this.errorEl.textContent = "";
       this.updateLockoutUI();
-      if (this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil) {
+      if (this.isLockedOut()) {
         this.startLockoutTimer();
       } else {
-        window.setTimeout(() => {
+        this.win.setTimeout(() => {
           var _a;
-          if (this.isShowing && !this.isVerifying) {
+          if (!this.disposed && this.isShowing && !this.isVerifying) {
             (_a = this.inputEl) == null ? void 0 : _a.focus();
           }
         }, 50);
@@ -1443,38 +2217,34 @@ var LockOverlay = class {
     this.isShowing = false;
     this.isVerifying = false;
     if (this.hideTimer !== null) {
-      window.clearTimeout(this.hideTimer);
+      this.win.clearTimeout(this.hideTimer);
     }
     this.containerEl.removeClass("sg-overlay-fade-in");
     this.containerEl.addClass("sg-overlay-fade-out");
-    this.hideTimer = window.setTimeout(() => {
+    this.hideTimer = this.win.setTimeout(() => {
       this.hideTimer = null;
-      if (this.isShowing)
+      if (this.isShowing || this.disposed)
         return;
-      if (this.containerEl) {
-        this.containerEl.addClass("sg-overlay-hidden");
-      }
-      activeDocument.body.removeClass("sg-locked");
-      activeDocument.body.removeClass("sg-full-titlebar");
-      const restoreWorkspacePointerEvents = () => {
-        if (this.isShowing)
-          return;
-        const workspace = activeDocument.body.querySelector(".workspace");
-        if (workspace)
-          workspace.setCssStyles({ pointerEvents: "" });
-      };
-      restoreWorkspacePointerEvents();
-      if (!this.app.workspace.layoutReady) {
-        this.app.workspace.onLayoutReady(() => restoreWorkspacePointerEvents());
-      }
-      window.removeEventListener("keydown", this.boundHandleKeydown, { capture: true });
-      activeDocument.removeEventListener("focus", this.boundHandleFocus, true);
-      window.removeEventListener("focus", this.boundHandleWindowFocus);
-      if (this.lockScope && this.scopeActive) {
-        this.app.keymap.popScope(this.lockScope);
-        this.scopeActive = false;
-      }
+      this.finishHide();
     }, 300);
+  }
+  finishHide() {
+    var _a;
+    (_a = this.containerEl) == null ? void 0 : _a.addClass("sg-overlay-hidden");
+    this.doc.body.removeClass("sg-locked");
+    this.doc.body.removeClass("sg-full-titlebar");
+    this.setWorkspacePointerEvents(false);
+    if (!this.app.workspace.layoutReady) {
+      this.app.workspace.onLayoutReady(() => {
+        if (!this.disposed && !this.isShowing)
+          this.setWorkspacePointerEvents(false);
+      });
+    }
+    this.detachListeners();
+    if (this.lockScope && this.scopeActive) {
+      this.app.keymap.popScope(this.lockScope);
+      this.scopeActive = false;
+    }
   }
   async handleSuccessfulUnlock() {
     if (this.settings.intruderAlert && this.settings.totalIntruderAttempts > 0) {
@@ -1486,6 +2256,8 @@ var LockOverlay = class {
     this.settings.failedAttempts = 0;
     this.settings.totalIntruderAttempts = 0;
     this.settings.lockoutUntil = 0;
+    this.recoveryFailedAttempts = 0;
+    this.recoveryCooldownUntil = 0;
     await this.saveSettings();
     this.updateLockoutUI();
     const callback = this.currentCallback;
@@ -1508,7 +2280,7 @@ var LockOverlay = class {
         callback(true);
       return;
     }
-    if (this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil) {
+    if (this.isLockedOut()) {
       return;
     }
     this.isVerifying = true;
@@ -1571,12 +2343,43 @@ var LockOverlay = class {
       this.isVerifying = false;
       if (this.isShowing) {
         this.updateLockoutUI();
-        const isLockedOut = this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil;
-        if (!isLockedOut && this.inputEl) {
+        if (!this.isLockedOut() && this.inputEl) {
           this.inputEl.focus();
         }
       }
     }
+  }
+  // ---------------------------------------------------------------------------
+  // RecoveryAttemptGuard
+  // ---------------------------------------------------------------------------
+  getRecoveryAttemptLimit() {
+    return this.settings.maxFailedAttempts > 0 ? this.settings.maxFailedAttempts : DEFAULT_RECOVERY_ATTEMPT_LIMIT;
+  }
+  getRecoveryFailedAttempts() {
+    return this.recoveryFailedAttempts;
+  }
+  getRecoveryCooldownRemainingMs() {
+    return Math.max(0, this.recoveryCooldownUntil - Date.now());
+  }
+  async recordRecoveryFailure() {
+    this.recoveryFailedAttempts++;
+    this.settings.totalIntruderAttempts++;
+    if (this.recoveryFailedAttempts >= this.getRecoveryAttemptLimit()) {
+      const cooldownSeconds = Math.max(
+        MIN_RECOVERY_COOLDOWN_SECONDS,
+        this.settings.lockoutDurationSeconds || 60
+      );
+      this.recoveryCooldownUntil = Date.now() + cooldownSeconds * 1e3;
+      this.recoveryFailedAttempts = 0;
+      this.settings.lockoutUntil = Math.max(this.settings.lockoutUntil || 0, this.recoveryCooldownUntil);
+      await this.saveSettings();
+      if (this.isShowing) {
+        this.updateLockoutUI();
+        this.startLockoutTimer();
+      }
+      return;
+    }
+    await this.saveSettings();
   }
   openRecoveryBypassModal() {
     if (this.isRecoveryPromptOpen)
@@ -1595,10 +2398,10 @@ var LockOverlay = class {
       })();
     }, () => {
       this.isRecoveryPromptOpen = false;
-    }).open();
+    }, this).open();
   }
   updateLockoutUI() {
-    const isLockedOut = this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil;
+    const isLockedOut = this.isLockedOut();
     const hasRecovery = hasValidCredential(this.settings.recoveryCodeHash, this.settings.recoveryCodeSalt);
     const isCorrupted = resolveEffectiveCredential(this.currentPath, this.settings).status === "corrupted";
     if (isLockedOut) {
@@ -1636,13 +2439,16 @@ var LockOverlay = class {
   }
   startLockoutTimer() {
     if (this.lockoutTimer !== null) {
-      window.clearInterval(this.lockoutTimer);
+      this.win.clearInterval(this.lockoutTimer);
     }
-    this.lockoutTimer = window.setInterval(() => {
-      if (this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil) {
+    this.lockoutTimer = this.win.setInterval(() => {
+      if (this.disposed)
+        return;
+      if (this.isLockedOut()) {
         this.updateLockoutUI();
       } else {
-        window.clearInterval(this.lockoutTimer);
+        if (this.lockoutTimer !== null)
+          this.win.clearInterval(this.lockoutTimer);
         this.lockoutTimer = null;
         this.updateLockoutUI();
         if (this.inputEl && this.isShowing && !this.isVerifying) {
@@ -1652,27 +2458,27 @@ var LockOverlay = class {
     }, 1e3);
   }
   dispose() {
+    var _a;
+    this.disposed = true;
     this.isShowing = false;
     this.isVerifying = false;
     if (this.observer) {
       this.observer.disconnect();
+      this.observer = null;
     }
     if (this.lockoutTimer !== null) {
-      window.clearInterval(this.lockoutTimer);
+      this.win.clearInterval(this.lockoutTimer);
       this.lockoutTimer = null;
     }
     if (this.hideTimer !== null) {
-      window.clearTimeout(this.hideTimer);
+      this.win.clearTimeout(this.hideTimer);
       this.hideTimer = null;
     }
-    activeDocument.body.removeClass("sg-locked");
-    activeDocument.body.removeClass("sg-full-titlebar");
-    const workspace = activeDocument.body.querySelector(".workspace");
-    if (workspace)
-      workspace.setCssStyles({ pointerEvents: "" });
-    window.removeEventListener("keydown", this.boundHandleKeydown, { capture: true });
-    window.removeEventListener("focus", this.boundHandleWindowFocus);
-    activeDocument.removeEventListener("focus", this.boundHandleFocus, true);
+    (_a = this.background) == null ? void 0 : _a.dispose();
+    this.doc.body.removeClass("sg-locked");
+    this.doc.body.removeClass("sg-full-titlebar");
+    this.setWorkspacePointerEvents(false);
+    this.detachListeners();
     if (this.lockScope && this.scopeActive) {
       this.app.keymap.popScope(this.lockScope);
       this.scopeActive = false;
@@ -1930,33 +2736,124 @@ var ConfirmPasswordModal = class extends import_obsidian4.Modal {
 
 // src/ui/modals/path-modals.ts
 var import_obsidian5 = require("obsidian");
-var AddPathModal = class extends import_obsidian5.Modal {
-  constructor(app, plugin, onSubmit) {
-    super(app);
-    this.plugin = plugin;
-    this.onSubmit = onSubmit;
+
+// src/ui/modals/path-form.ts
+function rankVaultPathMatches(entries, rawQuery, limit = 8) {
+  const lowerRaw = rawQuery.toLowerCase().trim();
+  if (!lowerRaw)
+    return [];
+  const stripped = lowerRaw.replace(/^\/+/, "");
+  const vaultTokens = `${t("common.vault").toLowerCase()} vault /`;
+  const prefixMatches = [];
+  const substringMatches = [];
+  for (const entry of entries) {
+    const searchable = entry.type === "vault" ? vaultTokens : entry.lowerPath;
+    const isPrefix = stripped.length > 0 && searchable.startsWith(stripped) || searchable.startsWith(lowerRaw);
+    if (isPrefix) {
+      prefixMatches.push(entry);
+      if (prefixMatches.length >= limit)
+        break;
+      continue;
+    }
+    if (substringMatches.length < limit) {
+      const isSubstring = stripped.length > 0 && searchable.includes(stripped) || searchable.includes(lowerRaw);
+      if (isSubstring) {
+        substringMatches.push(entry);
+      }
+    }
   }
-  onOpen() {
-    const { contentEl } = this;
-    contentEl.empty();
-    contentEl.createEl("h2", { text: t("modals.path.addTitle") });
-    const pathWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    pathWrapper.createEl("label", { text: t("modals.path.pathLabel") });
-    const pathInput = pathWrapper.createEl("input", { type: "text", attr: { placeholder: t("modals.path.pathPlaceholder") } });
-    const dropdown = pathWrapper.createDiv("sg-autocomplete-dropdown");
-    dropdown.hide();
-    const allEntries = [
-      { path: "/", type: "vault" },
-      ...this.app.vault.getAllFolders().map((f) => ({ path: f.path, type: "folder" })),
-      ...this.app.vault.getFiles().map((f) => ({ path: f.path, type: "file" }))
-    ];
-    let selectedIndex = -1;
-    let currentMatches = [];
-    let items = [];
-    let applyHighlight = () => {
-    };
-    const syncGhostAvailability = () => {
-      const rootSelected = pathInput.value.trim().length > 0 && isRootPath(pathInput.value);
+  if (prefixMatches.length >= limit) {
+    return prefixMatches.slice(0, limit);
+  }
+  return prefixMatches.concat(substringMatches.slice(0, limit - prefixMatches.length));
+}
+function createPathFormFields(contentEl, options) {
+  var _a, _b, _c;
+  const { isRoot, mode, initial, renderBeforeHint } = options;
+  const labelWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
+  labelWrapper.createEl("label", {
+    text: mode === "add" ? t("modals.path.friendlyLabelOptional") : t("modals.path.friendlyLabel")
+  });
+  const labelInput = labelWrapper.createEl("input", {
+    type: "text",
+    attr: {
+      placeholder: mode === "add" ? t("modals.path.friendlyLabelPlaceholder") : t("modals.path.labelPlaceholder")
+    }
+  });
+  labelInput.value = (_a = initial == null ? void 0 : initial.label) != null ? _a : "";
+  const timeoutWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
+  timeoutWrapper.createEl("label", { text: t("modals.path.timeoutLabel") });
+  const timeoutInput = timeoutWrapper.createEl("input", {
+    type: "number",
+    attr: {
+      placeholder: mode === "add" ? t("modals.path.timeoutPlaceholderAdd") : t("modals.path.timeoutPlaceholderEdit"),
+      step: "any",
+      min: "0"
+    }
+  });
+  timeoutInput.value = (_b = initial == null ? void 0 : initial.timeoutValue) != null ? _b : "3";
+  const ghostWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-flex-row" });
+  const ghostToggle = ghostWrapper.createEl("input", { type: "checkbox" });
+  ghostToggle.checked = !isRoot && Boolean(initial == null ? void 0 : initial.enableGhostMode);
+  ghostToggle.disabled = isRoot;
+  const ghostLabel = ghostWrapper.createEl("span", {
+    text: mode === "edit" && isRoot ? t("modals.path.enableGhostModeRootDisabled") : t("modals.path.enableGhostMode")
+  });
+  ghostLabel.addEventListener("click", () => {
+    if (!ghostToggle.disabled) {
+      ghostToggle.click();
+    }
+  });
+  const menuWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-flex-row" });
+  const menuToggle = menuWrapper.createEl("input", { type: "checkbox" });
+  menuToggle.checked = Boolean(initial == null ? void 0 : initial.showInUnlockMenu);
+  const menuLabel = menuWrapper.createEl("span", { text: t("modals.path.showInUnlockMenu") });
+  menuLabel.addEventListener("click", () => {
+    if (!menuToggle.disabled) {
+      menuToggle.click();
+    }
+  });
+  contentEl.createEl("p", {
+    text: t("modals.path.showInUnlockMenuDesc"),
+    cls: "sg-modal-desc-small"
+  });
+  const syncMenuDependency = () => {
+    if (ghostToggle.checked) {
+      menuToggle.checked = true;
+      menuToggle.disabled = true;
+    } else {
+      menuToggle.disabled = false;
+    }
+  };
+  syncMenuDependency();
+  ghostToggle.addEventListener("change", syncMenuDependency);
+  if (renderBeforeHint) {
+    renderBeforeHint(contentEl);
+  }
+  const hintWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
+  hintWrapper.createEl("label", {
+    text: mode === "add" ? t("modals.path.passwordHintOptional") : t("modals.path.passwordHint")
+  });
+  const hintInput = hintWrapper.createEl("input", {
+    type: "text",
+    attr: { placeholder: t("common.hintPlaceholder") }
+  });
+  hintInput.value = (_c = initial == null ? void 0 : initial.passwordHint) != null ? _c : "";
+  const toggleWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-flex-row" });
+  const showHintToggle = toggleWrapper.createEl("input", { type: "checkbox" });
+  showHintToggle.checked = Boolean(initial == null ? void 0 : initial.showHint);
+  const showHintLabel = toggleWrapper.createEl("span", { text: t("modals.path.showHintOnLockScreen") });
+  showHintLabel.addEventListener("click", () => showHintToggle.click());
+  const errorEl = contentEl.createDiv("sg-error");
+  return {
+    labelInput,
+    timeoutInput,
+    ghostToggle,
+    menuToggle,
+    hintInput,
+    showHintToggle,
+    errorEl,
+    syncRootState(rootSelected) {
       if (rootSelected) {
         ghostToggle.checked = false;
         ghostToggle.disabled = true;
@@ -1964,20 +2861,97 @@ var AddPathModal = class extends import_obsidian5.Modal {
       } else {
         ghostToggle.disabled = false;
       }
+    },
+    bindEnterSubmit(onEnter) {
+      const handleKey = (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          onEnter();
+        }
+      };
+      labelInput.addEventListener("keydown", handleKey);
+      timeoutInput.addEventListener("keydown", handleKey);
+      hintInput.addEventListener("keydown", handleKey);
+    }
+  };
+}
+
+// src/ui/modals/path-modals.ts
+var pathIdCounter = 0;
+function generatePathId() {
+  pathIdCounter += 1;
+  return `path-${Date.now()}-${pathIdCounter.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+var AddPathModal = class extends import_obsidian5.Modal {
+  constructor(app, plugin, onSubmit) {
+    super(app);
+    this.doc = null;
+    this.plugin = plugin;
+    this.onSubmit = onSubmit;
+  }
+  onOpen() {
+    this.doc = resolveOwnerDocument();
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl("h2", { text: t("modals.path.addTitle") });
+    const pathWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
+    pathWrapper.createEl("label", { text: t("modals.path.pathLabel") });
+    const pathInput = pathWrapper.createEl("input", {
+      type: "text",
+      attr: { placeholder: t("modals.path.pathPlaceholder") }
+    });
+    const dropdown = pathWrapper.createDiv("sg-autocomplete-dropdown");
+    dropdown.hide();
+    const allEntries = [
+      { path: "/", lowerPath: "/", type: "vault" },
+      ...this.app.vault.getAllFolders().map((f) => ({ path: f.path, lowerPath: f.path.toLowerCase(), type: "folder" })),
+      ...this.app.vault.getFiles().map((f) => ({ path: f.path, lowerPath: f.path.toLowerCase(), type: "file" }))
+    ];
+    let selectedIndex = -1;
+    let currentMatches = [];
+    let items = [];
+    let applyHighlight = () => {
+    };
+    let tempHash = void 0;
+    let tempSalt = void 0;
+    const form = createPathFormFields(contentEl, {
+      isRoot: false,
+      mode: "add",
+      renderBeforeHint: (container) => {
+        const pwdBtn = container.createEl("button", {
+          text: t("modals.path.setPasswordOptionalButton"),
+          cls: "sg-path-password-btn"
+        });
+        pwdBtn.addEventListener("click", () => {
+          new PasswordModal(
+            this.app,
+            this.plugin,
+            void 0,
+            void 0,
+            t("targets.pathPassword"),
+            (success, hash, salt) => {
+              if (success && hash && salt) {
+                tempHash = hash;
+                tempSalt = salt;
+                pwdBtn.textContent = t("modals.path.passwordSetButton");
+              }
+            }
+          ).open();
+        });
+      }
+    });
+    const syncGhostAvailability = () => {
+      const rootSelected = pathInput.value.trim().length > 0 && isRootPath(pathInput.value);
+      form.syncRootState(rootSelected);
     };
     const updateDropdown = () => {
       syncGhostAvailability();
       dropdown.empty();
       items = [];
-      const rawQuery = pathInput.value.toLowerCase().trim();
-      const query = rawQuery.replace(/^\/+/, "");
-      const matches = allEntries.filter((entry) => {
-        const searchableText = entry.path === "/" ? `${t("common.vault").toLowerCase()} vault /` : entry.path.toLowerCase();
-        return searchableText.includes(query) || rawQuery.length > 0 && searchableText.includes(rawQuery);
-      }).slice(0, 8);
+      const matches = rankVaultPathMatches(allEntries, pathInput.value, 8);
       currentMatches = matches;
       selectedIndex = matches.length > 0 ? 0 : -1;
-      if (matches.length > 0 && rawQuery.length > 0) {
+      if (matches.length > 0) {
         dropdown.show();
         for (const match of matches) {
           const item = dropdown.createDiv({ cls: "sg-autocomplete-item" });
@@ -2004,6 +2978,50 @@ var AddPathModal = class extends import_obsidian5.Modal {
       }
     };
     pathInput.addEventListener("input", updateDropdown);
+    const submitBtn = contentEl.createEl("button", {
+      text: t("common.add"),
+      cls: "mod-cta sg-modal-submit-btn"
+    });
+    const submit = async () => {
+      form.errorEl.textContent = "";
+      const rawPathVal = pathInput.value.trim();
+      const labelVal = form.labelInput.value.trim();
+      const timeoutVal = parseFloat(form.timeoutInput.value);
+      if (!rawPathVal) {
+        form.errorEl.textContent = t("modals.path.emptyPathError");
+        return;
+      }
+      if (isNaN(timeoutVal) || timeoutVal < 0) {
+        form.errorEl.textContent = t("modals.path.invalidTimeoutError");
+        return;
+      }
+      const normalized = normalizeProtectedPath(rawPathVal);
+      const isRoot = isRootPath(normalized);
+      const existingFile = isRoot ? null : this.app.vault.getAbstractFileByPath(normalized);
+      const canonicalPath = existingFile ? normalizeProtectedPath(existingFile.path) : normalized;
+      if (this.plugin.settings.protectedPaths.some(
+        (p) => normalizeProtectedPath(p.path) === canonicalPath
+      )) {
+        form.errorEl.textContent = t("modals.path.duplicatePathError");
+        return;
+      }
+      const enableGhostMode = isRoot ? false : form.ghostToggle.checked;
+      this.plugin.settings.protectedPaths.push({
+        id: generatePathId(),
+        path: canonicalPath,
+        label: labelVal || void 0,
+        timeoutMinutes: timeoutVal,
+        passwordHash: tempHash,
+        passwordSalt: tempSalt,
+        passwordHint: form.hintInput.value.trim() || void 0,
+        showHint: form.showHintToggle.checked,
+        enableGhostMode,
+        showInUnlockMenu: enableGhostMode ? true : form.menuToggle.checked
+      });
+      await this.plugin.saveSettings();
+      this.onSubmit(true);
+      this.close();
+    };
     pathInput.addEventListener("keydown", (e) => {
       var _a, _b;
       const isDropdownVisible = dropdown.style.display !== "none" && currentMatches.length > 0;
@@ -2036,111 +3054,12 @@ var AddPathModal = class extends import_obsidian5.Modal {
         void submit();
       }
     });
-    const labelWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    labelWrapper.createEl("label", { text: t("modals.path.friendlyLabelOptional") });
-    const labelInput = labelWrapper.createEl("input", { type: "text", attr: { placeholder: t("modals.path.friendlyLabelPlaceholder") } });
-    const timeoutWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    timeoutWrapper.createEl("label", { text: t("modals.path.timeoutLabel") });
-    const timeoutInput = timeoutWrapper.createEl("input", { type: "number", attr: { placeholder: t("modals.path.timeoutPlaceholderAdd"), step: "any", min: "0" } });
-    timeoutInput.value = "3";
-    const ghostWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-flex-row" });
-    const ghostToggle = ghostWrapper.createEl("input", { type: "checkbox" });
-    const ghostLabel = ghostWrapper.createEl("span", { text: t("modals.path.enableGhostMode") });
-    ghostLabel.addEventListener("click", () => {
-      if (!ghostToggle.disabled) {
-        ghostToggle.click();
-      }
-    });
-    const menuWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-flex-row" });
-    const menuToggle = menuWrapper.createEl("input", { type: "checkbox" });
-    const menuLabel = menuWrapper.createEl("span", { text: t("modals.path.showInUnlockMenu") });
-    menuLabel.addEventListener("click", () => {
-      if (!menuToggle.disabled) {
-        menuToggle.click();
-      }
-    });
-    contentEl.createEl("p", {
-      text: t("modals.path.showInUnlockMenuDesc"),
-      cls: "sg-modal-desc-small"
-    });
-    ghostToggle.addEventListener("change", () => {
-      if (ghostToggle.checked) {
-        menuToggle.checked = true;
-        menuToggle.disabled = true;
-      } else {
-        menuToggle.disabled = false;
-      }
-    });
-    let tempHash = void 0;
-    let tempSalt = void 0;
-    const pwdBtn = contentEl.createEl("button", { text: t("modals.path.setPasswordOptionalButton"), cls: "sg-path-password-btn" });
-    pwdBtn.addEventListener("click", () => {
-      new PasswordModal(this.app, this.plugin, void 0, void 0, t("targets.pathPassword"), (success, hash, salt) => {
-        if (success && hash && salt) {
-          tempHash = hash;
-          tempSalt = salt;
-          pwdBtn.textContent = t("modals.path.passwordSetButton");
-        }
-      }).open();
-    });
-    const hintWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    hintWrapper.createEl("label", { text: t("modals.path.passwordHintOptional") });
-    const hintInput = hintWrapper.createEl("input", { type: "text", attr: { placeholder: t("common.hintPlaceholder") } });
-    const toggleWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-flex-row" });
-    const showHintToggle = toggleWrapper.createEl("input", { type: "checkbox" });
-    const showHintLabel = toggleWrapper.createEl("span", { text: t("modals.path.showHintOnLockScreen") });
-    showHintLabel.addEventListener("click", () => showHintToggle.click());
-    const errorEl = contentEl.createDiv("sg-error");
-    const submitBtn = contentEl.createEl("button", { text: t("common.add"), cls: "mod-cta sg-modal-submit-btn" });
-    const submit = async () => {
-      errorEl.textContent = "";
-      const rawPathVal = pathInput.value.trim();
-      const labelVal = labelInput.value.trim();
-      const timeoutVal = parseFloat(timeoutInput.value);
-      if (!rawPathVal) {
-        errorEl.textContent = t("modals.path.emptyPathError");
-        return;
-      }
-      if (isNaN(timeoutVal) || timeoutVal < 0) {
-        errorEl.textContent = t("modals.path.invalidTimeoutError");
-        return;
-      }
-      const normalized = normalizeProtectedPath(rawPathVal);
-      const isRoot = isRootPath(normalized);
-      const existingFile = isRoot ? null : this.app.vault.getAbstractFileByPath(normalized);
-      const canonicalPath = existingFile ? normalizeProtectedPath(existingFile.path) : normalized;
-      if (this.plugin.settings.protectedPaths.some((p) => normalizeProtectedPath(p.path) === canonicalPath)) {
-        errorEl.textContent = t("modals.path.duplicatePathError");
-        return;
-      }
-      const enableGhostMode = isRoot ? false : ghostToggle.checked;
-      this.plugin.settings.protectedPaths.push({
-        id: "path-" + Date.now(),
-        path: canonicalPath,
-        label: labelVal || void 0,
-        timeoutMinutes: timeoutVal,
-        passwordHash: tempHash,
-        passwordSalt: tempSalt,
-        passwordHint: hintInput.value.trim() || void 0,
-        showHint: showHintToggle.checked,
-        enableGhostMode,
-        showInUnlockMenu: enableGhostMode ? true : menuToggle.checked
-      });
-      await this.plugin.saveSettings();
-      this.onSubmit(true);
-      this.close();
-    };
     submitBtn.addEventListener("click", () => {
       void submit();
     });
-    const handleKey = (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        void submit();
-      }
-    };
-    labelInput.addEventListener("keydown", handleKey);
-    timeoutInput.addEventListener("keydown", handleKey);
+    form.bindEnterSubmit(() => {
+      void submit();
+    });
     this.handleOutsideClick = (e) => {
       if (!pathWrapper.contains(e.target)) {
         dropdown.hide();
@@ -2148,14 +3067,15 @@ var AddPathModal = class extends import_obsidian5.Modal {
         selectedIndex = -1;
       }
     };
-    activeDocument.addEventListener("click", this.handleOutsideClick);
+    this.doc.addEventListener("click", this.handleOutsideClick);
     window.setTimeout(() => pathInput.focus(), 50);
   }
   onClose() {
-    if (this.handleOutsideClick) {
-      activeDocument.removeEventListener("click", this.handleOutsideClick);
+    if (this.handleOutsideClick && this.doc) {
+      this.doc.removeEventListener("click", this.handleOutsideClick);
       this.handleOutsideClick = void 0;
     }
+    this.doc = null;
     this.contentEl.empty();
   }
 };
@@ -2164,132 +3084,159 @@ var EditPathModal = class extends import_obsidian5.Modal {
     super(app);
     this.plugin = plugin;
     this.pathObj = pathObj;
+    this.pathId = pathObj.id;
     this.onSubmit = onSubmit;
   }
+  /**
+   * Always resolves the live ProtectedPath inside `plugin.settings.protectedPaths`.
+   * `saveSettings()` replaces array items with freshly validated clones, so keeping a stale
+   * `this.pathObj` reference after a credential change would silently discard later form edits.
+   */
+  getLivePath() {
+    const live = this.plugin.settings.protectedPaths.find((p) => p.id === this.pathId);
+    if (live) {
+      this.pathObj = live;
+    }
+    return live;
+  }
   onOpen() {
+    var _a;
     const { contentEl } = this;
     contentEl.empty();
     contentEl.createEl("h2", { text: t("modals.path.editTitle") });
-    const isRoot = isRootPath(this.pathObj.path);
-    const abstractFile = isRoot ? null : this.app.vault.getAbstractFileByPath(this.pathObj.path);
+    const initialPath = (_a = this.getLivePath()) != null ? _a : this.pathObj;
+    const isRoot = isRootPath(initialPath.path);
+    const abstractFile = isRoot ? null : this.app.vault.getAbstractFileByPath(initialPath.path);
     const iconName = isRoot ? "home" : abstractFile instanceof import_obsidian5.TFolder ? "folder" : abstractFile instanceof import_obsidian5.TFile ? "file" : "help-circle";
     const pathLine = contentEl.createEl("p");
     pathLine.createSpan({ text: t("modals.path.pathPrefix") });
     const iconSpan = pathLine.createSpan({ cls: "sg-path-type-icon" });
     (0, import_obsidian5.setIcon)(iconSpan, iconName);
-    pathLine.createSpan({ text: isRoot ? t("modals.path.vaultRootOption") : this.pathObj.path });
-    const labelWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    labelWrapper.createEl("label", { text: t("modals.path.friendlyLabel") });
-    const labelInput = labelWrapper.createEl("input", { type: "text", attr: { placeholder: t("modals.path.labelPlaceholder") } });
-    labelInput.value = this.pathObj.label || "";
-    const timeoutWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    timeoutWrapper.createEl("label", { text: t("modals.path.timeoutLabel") });
-    const timeoutInput = timeoutWrapper.createEl("input", { type: "number", attr: { placeholder: t("modals.path.timeoutPlaceholderEdit"), step: "any", min: "0" } });
-    timeoutInput.value = String(this.pathObj.timeoutMinutes);
-    const ghostWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-flex-row" });
-    const ghostToggle = ghostWrapper.createEl("input", { type: "checkbox" });
-    ghostToggle.checked = !isRoot && !!this.pathObj.enableGhostMode;
-    ghostToggle.disabled = isRoot;
-    const ghostLabel = ghostWrapper.createEl("span", {
-      text: isRoot ? t("modals.path.enableGhostModeRootDisabled") : t("modals.path.enableGhostMode")
-    });
-    ghostLabel.addEventListener("click", () => {
-      if (!ghostToggle.disabled) {
-        ghostToggle.click();
-      }
-    });
-    const menuWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-flex-row" });
-    const menuToggle = menuWrapper.createEl("input", { type: "checkbox" });
-    menuToggle.checked = !!this.pathObj.showInUnlockMenu;
-    const menuLabel = menuWrapper.createEl("span", { text: t("modals.path.showInUnlockMenu") });
-    menuLabel.addEventListener("click", () => {
-      if (!menuToggle.disabled) {
-        menuToggle.click();
-      }
-    });
-    contentEl.createEl("p", {
-      text: t("modals.path.showInUnlockMenuDesc"),
-      cls: "sg-modal-desc-small"
-    });
-    if (ghostToggle.checked) {
-      menuToggle.checked = true;
-      menuToggle.disabled = true;
-    }
-    ghostToggle.addEventListener("change", () => {
-      if (ghostToggle.checked) {
-        menuToggle.checked = true;
-        menuToggle.disabled = true;
-      } else {
-        menuToggle.disabled = false;
-      }
-    });
-    const pwdControls = contentEl.createDiv("sg-modal-button-row-left");
-    const hasPathPassword = Boolean(this.pathObj.passwordHash || this.pathObj.passwordSalt);
-    const pwdBtn = pwdControls.createEl("button", {
-      text: hasPathPassword ? t("modals.path.changePathPasswordButton") : t("modals.path.setPathPasswordButton")
-    });
-    pwdBtn.addEventListener("click", () => {
-      new PasswordModal(this.app, this.plugin, this.pathObj.passwordHash, this.pathObj.passwordSalt, t("targets.pathPassword"), (success, hash, salt) => {
-        void (async () => {
-          if (success && hash && salt) {
-            this.pathObj.passwordHash = hash;
-            this.pathObj.passwordSalt = salt;
-            await this.plugin.saveSettings();
-            this.onSubmit(true);
-            this.close();
-          }
-        })();
-      }).open();
-    });
-    if (hasPathPassword) {
-      const pathPwdCorrupted = hasCorruptedCredential(this.pathObj.passwordHash, this.pathObj.passwordSalt);
-      const rmPwdBtn = pwdControls.createEl("button", { text: t("modals.path.removePathPasswordButton"), cls: "mod-warning" });
-      rmPwdBtn.addEventListener("click", () => {
-        const confirmHash = pathPwdCorrupted ? void 0 : this.pathObj.passwordHash;
-        const confirmSalt = pathPwdCorrupted ? void 0 : this.pathObj.passwordSalt;
-        const confirmLabel = pathPwdCorrupted ? t("targets.masterPassword") : t("targets.pathPassword");
-        new ConfirmPasswordModal(this.app, this.plugin, confirmHash, confirmSalt, confirmLabel, (success) => {
-          void (async () => {
-            if (success) {
-              this.pathObj.passwordHash = void 0;
-              this.pathObj.passwordSalt = void 0;
-              await this.plugin.saveSettings();
-              this.onSubmit(true);
-              this.close();
-            }
-          })();
-        }).open();
+    pathLine.createSpan({ text: isRoot ? t("modals.path.vaultRootOption") : initialPath.path });
+    let pwdControls = null;
+    const renderPasswordControls = () => {
+      if (!pwdControls)
+        return;
+      pwdControls.empty();
+      const livePath = this.getLivePath();
+      if (!livePath)
+        return;
+      const hasPathPassword = Boolean(livePath.passwordHash || livePath.passwordSalt);
+      const pwdBtn = pwdControls.createEl("button", {
+        text: hasPathPassword ? t("modals.path.changePathPasswordButton") : t("modals.path.setPathPasswordButton")
       });
-    }
-    const hintWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
-    hintWrapper.createEl("label", { text: t("modals.path.passwordHint") });
-    const hintInput = hintWrapper.createEl("input", { type: "text", attr: { placeholder: t("common.hintPlaceholder") } });
-    hintInput.value = this.pathObj.passwordHint || "";
-    const toggleWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-flex-row" });
-    const showHintToggle = toggleWrapper.createEl("input", { type: "checkbox" });
-    showHintToggle.checked = this.pathObj.showHint;
-    const showHintLabel = toggleWrapper.createEl("span", { text: t("modals.path.showHintOnLockScreen") });
-    showHintLabel.addEventListener("click", () => showHintToggle.click());
-    const errorEl = contentEl.createDiv("sg-error");
+      pwdBtn.addEventListener("click", () => {
+        const current = this.getLivePath();
+        if (!current) {
+          this.close();
+          return;
+        }
+        new PasswordModal(
+          this.app,
+          this.plugin,
+          current.passwordHash,
+          current.passwordSalt,
+          t("targets.pathPassword"),
+          (success, hash, salt) => {
+            void (async () => {
+              if (success && hash && salt) {
+                const target = this.getLivePath();
+                if (!target) {
+                  this.close();
+                  return;
+                }
+                target.passwordHash = hash;
+                target.passwordSalt = salt;
+                await this.plugin.saveSettings();
+                renderPasswordControls();
+                this.onSubmit(true);
+              }
+            })();
+          }
+        ).open();
+      });
+      if (hasPathPassword) {
+        const pathPwdCorrupted = hasCorruptedCredential(livePath.passwordHash, livePath.passwordSalt);
+        const rmPwdBtn = pwdControls.createEl("button", {
+          text: t("modals.path.removePathPasswordButton"),
+          cls: "mod-warning"
+        });
+        rmPwdBtn.addEventListener("click", () => {
+          const current = this.getLivePath();
+          if (!current) {
+            this.close();
+            return;
+          }
+          const confirmHash = pathPwdCorrupted ? void 0 : current.passwordHash;
+          const confirmSalt = pathPwdCorrupted ? void 0 : current.passwordSalt;
+          const confirmLabel = pathPwdCorrupted ? t("targets.masterPassword") : t("targets.pathPassword");
+          new ConfirmPasswordModal(
+            this.app,
+            this.plugin,
+            confirmHash,
+            confirmSalt,
+            confirmLabel,
+            (success) => {
+              void (async () => {
+                if (success) {
+                  const target = this.getLivePath();
+                  if (!target) {
+                    this.close();
+                    return;
+                  }
+                  target.passwordHash = void 0;
+                  target.passwordSalt = void 0;
+                  await this.plugin.saveSettings();
+                  renderPasswordControls();
+                  this.onSubmit(true);
+                }
+              })();
+            }
+          ).open();
+        });
+      }
+    };
+    const form = createPathFormFields(contentEl, {
+      isRoot,
+      mode: "edit",
+      initial: {
+        label: initialPath.label || "",
+        timeoutValue: String(initialPath.timeoutMinutes),
+        enableGhostMode: initialPath.enableGhostMode,
+        showInUnlockMenu: initialPath.showInUnlockMenu,
+        passwordHint: initialPath.passwordHint || "",
+        showHint: initialPath.showHint
+      },
+      renderBeforeHint: (container) => {
+        pwdControls = container.createDiv("sg-modal-button-row-left");
+        renderPasswordControls();
+      }
+    });
     const controls = contentEl.createDiv("sg-modal-button-row-right");
     const submitBtn = controls.createEl("button", { text: t("common.save"), cls: "mod-cta" });
     const cancelBtn = controls.createEl("button", { text: t("common.cancel") });
     const submit = async () => {
-      errorEl.textContent = "";
-      const labelVal = labelInput.value.trim();
-      const timeoutVal = parseFloat(timeoutInput.value);
+      var _a2, _b;
+      form.errorEl.textContent = "";
+      const labelVal = form.labelInput.value.trim();
+      const timeoutVal = parseFloat(form.timeoutInput.value);
       if (isNaN(timeoutVal) || timeoutVal < 0) {
-        errorEl.textContent = t("modals.path.invalidTimeoutError");
+        form.errorEl.textContent = t("modals.path.invalidTimeoutError");
         return;
       }
-      this.pathObj.label = labelVal || void 0;
-      this.pathObj.timeoutMinutes = timeoutVal;
-      this.pathObj.passwordHint = hintInput.value.trim() || void 0;
-      this.pathObj.showHint = showHintToggle.checked;
-      this.pathObj.enableGhostMode = isRoot ? false : ghostToggle.checked;
-      this.pathObj.showInUnlockMenu = this.pathObj.enableGhostMode ? true : menuToggle.checked;
+      const livePath = this.getLivePath();
+      if (!livePath) {
+        this.close();
+        return;
+      }
+      livePath.label = labelVal || void 0;
+      livePath.timeoutMinutes = timeoutVal;
+      livePath.passwordHint = form.hintInput.value.trim() || void 0;
+      livePath.showHint = form.showHintToggle.checked;
+      livePath.enableGhostMode = isRoot ? false : form.ghostToggle.checked;
+      livePath.showInUnlockMenu = livePath.enableGhostMode ? true : form.menuToggle.checked;
       await this.plugin.saveSettings();
-      this.plugin.lockManager.updateGhostModeStyles();
+      (_b = (_a2 = this.plugin.lockManager) == null ? void 0 : _a2.updateGhostModeStyles) == null ? void 0 : _b.call(_a2);
       this.onSubmit(true);
       this.close();
     };
@@ -2297,16 +3244,10 @@ var EditPathModal = class extends import_obsidian5.Modal {
       void submit();
     });
     cancelBtn.addEventListener("click", () => this.close());
-    const handleKey = (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        void submit();
-      }
-    };
-    labelInput.addEventListener("keydown", handleKey);
-    timeoutInput.addEventListener("keydown", handleKey);
-    hintInput.addEventListener("keydown", handleKey);
-    window.setTimeout(() => labelInput.focus(), 50);
+    form.bindEnterSubmit(() => {
+      void submit();
+    });
+    window.setTimeout(() => form.labelInput.focus(), 50);
   }
   onClose() {
     this.contentEl.empty();
@@ -2315,26 +3256,56 @@ var EditPathModal = class extends import_obsidian5.Modal {
 
 // src/ui/suggests/image-suggest.ts
 var import_obsidian6 = require("obsidian");
+var IMAGE_EXTENSIONS = /* @__PURE__ */ new Set(["png", "jpg", "jpeg", "gif", "svg", "webp"]);
+var MAX_SUGGESTIONS = 25;
 var ImagePathSuggest = class extends import_obsidian6.AbstractInputSuggest {
   constructor(app, inputEl) {
     super(app, inputEl);
+    this.cachedEntries = null;
     this.inputEl = inputEl;
+    this.inputEl.addEventListener("focus", () => {
+      this.cachedEntries = null;
+    });
+  }
+  getEntries() {
+    if (this.cachedEntries)
+      return this.cachedEntries;
+    const files = this.app.vault.getFiles();
+    const entries = [];
+    for (const file of files) {
+      if (IMAGE_EXTENSIONS.has(file.extension.toLowerCase())) {
+        entries.push({ path: file.path, lowerPath: file.path.toLowerCase() });
+      }
+    }
+    this.cachedEntries = entries;
+    return entries;
   }
   getSuggestions(query) {
-    const files = this.app.vault.getFiles();
-    const extensions = ["png", "jpg", "jpeg", "gif", "svg", "webp"];
-    const lowerQuery = query.toLowerCase();
-    return files.filter((file) => {
-      const ext = file.extension.toLowerCase();
-      const matchesExtension = extensions.includes(ext);
-      const matchesQuery = file.path.toLowerCase().contains(lowerQuery);
-      return matchesExtension && matchesQuery;
-    }).map((file) => file.path);
+    const entries = this.getEntries();
+    const lowerQuery = query.toLowerCase().trim();
+    if (!lowerQuery) {
+      return entries.slice(0, MAX_SUGGESTIONS).map((e) => e.path);
+    }
+    const prefixMatches = [];
+    const substringMatches = [];
+    for (const entry of entries) {
+      if (entry.lowerPath.startsWith(lowerQuery)) {
+        prefixMatches.push(entry.path);
+        if (prefixMatches.length >= MAX_SUGGESTIONS)
+          break;
+      } else if (substringMatches.length < MAX_SUGGESTIONS && entry.lowerPath.includes(lowerQuery)) {
+        substringMatches.push(entry.path);
+      }
+    }
+    if (prefixMatches.length >= MAX_SUGGESTIONS) {
+      return prefixMatches.slice(0, MAX_SUGGESTIONS);
+    }
+    return prefixMatches.concat(substringMatches.slice(0, MAX_SUGGESTIONS - prefixMatches.length));
   }
   renderSuggestion(value, el) {
     el.setText(value);
   }
-  selectSuggestion(value, evt) {
+  selectSuggestion(value, _evt) {
     this.setValue(value);
     this.inputEl.dispatchEvent(new Event("input"));
     this.close();
@@ -2342,12 +3313,23 @@ var ImagePathSuggest = class extends import_obsidian6.AbstractInputSuggest {
 };
 
 // src/settings/settings-tab.ts
+function applyDestructiveStyle(btn) {
+  var _a;
+  const dBtn = btn;
+  if (typeof dBtn.setDestructive === "function") {
+    dBtn.setDestructive();
+  } else {
+    (_a = dBtn["setWarning"]) == null ? void 0 : _a.call(dBtn);
+  }
+}
 var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
   }
   hide() {
+    var _a, _b;
+    void ((_b = (_a = this.plugin).flushPendingSave) == null ? void 0 : _b.call(_a));
     this.plugin.lockManager.setSettingsOpen(false);
     this.plugin.lockManager.enforceLockOnActiveFile();
   }
@@ -2355,6 +3337,92 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
     this.plugin.lockManager.setSettingsOpen(true);
     const { containerEl } = this;
     containerEl.empty();
+    this.renderCoreSection(containerEl);
+    this.renderMasterPasswordSection(containerEl);
+    this.renderProtectedPathsSection(containerEl);
+    this.renderBehaviorSection(containerEl);
+    this.renderGhostModeSection(containerEl);
+    this.renderSecuritySection(containerEl);
+    this.renderAppearanceSection(containerEl);
+  }
+  renderPasswordCredentialControls(opts) {
+    const hash = opts.getHash();
+    const salt = opts.getSalt();
+    const hasAny = Boolean(hash || salt);
+    const corrupted = hasCorruptedCredential(hash, salt);
+    const setting = new import_obsidian7.Setting(opts.containerEl).setName(opts.name).setDesc(corrupted ? opts.corruptedDesc : opts.desc);
+    if (hasAny) {
+      setting.addButton(
+        (btn) => btn.setButtonText(t("common.changePassword")).onClick(() => {
+          new PasswordModal(
+            this.app,
+            this.plugin,
+            opts.getHash(),
+            opts.getSalt(),
+            opts.targetName,
+            (success, newHash, newSalt) => {
+              void (async () => {
+                if (success && newHash && newSalt) {
+                  opts.setCredential(newHash, newSalt);
+                  await this.plugin.saveSettings();
+                  this.display();
+                }
+              })();
+            }
+          ).open();
+        })
+      ).addButton((btn) => {
+        btn.setButtonText(t("common.remove"));
+        applyDestructiveStyle(btn);
+        btn.onClick(() => {
+          const useMasterConfirm = corrupted && opts.confirmCorruptedRemoveWithMaster;
+          const confirmHash = useMasterConfirm ? void 0 : opts.getHash();
+          const confirmSalt = useMasterConfirm ? void 0 : opts.getSalt();
+          const confirmTarget = useMasterConfirm ? t("targets.masterPassword") : opts.targetName;
+          new ConfirmPasswordModal(
+            this.app,
+            this.plugin,
+            confirmHash,
+            confirmSalt,
+            confirmTarget,
+            (success) => {
+              void (async () => {
+                var _a;
+                if (success) {
+                  opts.setCredential(void 0, void 0);
+                  (_a = opts.onRemoved) == null ? void 0 : _a.call(opts);
+                  await this.plugin.saveSettings();
+                  this.display();
+                }
+              })();
+            }
+          ).open();
+        });
+      });
+    } else {
+      setting.addButton(
+        (btn) => btn.setButtonText(t("common.setPassword")).setCta().onClick(() => {
+          new PasswordModal(
+            this.app,
+            this.plugin,
+            void 0,
+            void 0,
+            opts.targetName,
+            (success, newHash, newSalt) => {
+              void (async () => {
+                if (success && newHash && newSalt) {
+                  opts.setCredential(newHash, newSalt);
+                  await this.plugin.saveSettings();
+                  this.display();
+                }
+              })();
+            }
+          ).open();
+        })
+      );
+    }
+  }
+  renderCoreSection(containerEl) {
     new import_obsidian7.Setting(containerEl).setName(t("settings.headings.core")).setHeading();
     new import_obsidian7.Setting(containerEl).setName(t("settings.core.enableName")).setDesc(t("settings.core.enableDesc")).addToggle((toggle) => {
       let isSyncing = false;
@@ -2368,11 +3436,11 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
                 this.plugin.settings.passwordHash,
                 this.plugin.settings.passwordSalt
               );
-              const masterCorrupted2 = hasCorruptedCredential(
+              const masterCorrupted = hasCorruptedCredential(
                 this.plugin.settings.passwordHash,
                 this.plugin.settings.passwordSalt
               );
-              if (masterCorrupted2) {
+              if (masterCorrupted) {
                 new import_obsidian7.Notice(t("notices.masterPasswordCorrupted"), 6e3);
                 isSyncing = true;
                 toggle.setValue(false);
@@ -2383,25 +3451,32 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
                 isSyncing = true;
                 toggle.setValue(false);
                 isSyncing = false;
-                new PasswordModal(this.app, this.plugin, void 0, void 0, t("targets.masterPassword"), (success, hash, salt) => {
-                  void (async () => {
-                    try {
-                      if (success && hash && salt) {
-                        this.plugin.settings.passwordHash = hash;
-                        this.plugin.settings.passwordSalt = salt;
-                        this.plugin.settings.enabled = true;
-                        await this.plugin.saveSettings();
-                        this.display();
-                      } else {
-                        isSyncing = true;
-                        toggle.setValue(false);
-                        isSyncing = false;
+                new PasswordModal(
+                  this.app,
+                  this.plugin,
+                  void 0,
+                  void 0,
+                  t("targets.masterPassword"),
+                  (success, hash, salt) => {
+                    void (async () => {
+                      try {
+                        if (success && hash && salt) {
+                          this.plugin.settings.passwordHash = hash;
+                          this.plugin.settings.passwordSalt = salt;
+                          this.plugin.settings.enabled = true;
+                          await this.plugin.saveSettings();
+                          this.display();
+                        } else {
+                          isSyncing = true;
+                          toggle.setValue(false);
+                          isSyncing = false;
+                        }
+                      } catch (e) {
+                        console.error("Password modal callback error:", e);
                       }
-                    } catch (e) {
-                      console.error("Password modal callback error:", e);
-                    }
-                  })();
-                }).open();
+                    })();
+                  }
+                ).open();
               } else {
                 this.plugin.settings.enabled = true;
                 await this.plugin.saveSettings();
@@ -2410,24 +3485,31 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
               isSyncing = true;
               toggle.setValue(true);
               isSyncing = false;
-              new ConfirmPasswordModal(this.app, this.plugin, this.plugin.settings.passwordHash, this.plugin.settings.passwordSalt, t("targets.masterPassword"), (success) => {
-                void (async () => {
-                  try {
-                    if (success) {
-                      this.plugin.settings.enabled = false;
-                      await this.plugin.saveSettings();
-                      this.plugin.lockManager.lockAll();
-                      this.display();
-                    } else {
-                      isSyncing = true;
-                      toggle.setValue(true);
-                      isSyncing = false;
+              new ConfirmPasswordModal(
+                this.app,
+                this.plugin,
+                this.plugin.settings.passwordHash,
+                this.plugin.settings.passwordSalt,
+                t("targets.masterPassword"),
+                (success) => {
+                  void (async () => {
+                    try {
+                      if (success) {
+                        this.plugin.settings.enabled = false;
+                        await this.plugin.saveSettings();
+                        this.plugin.lockManager.lockAll();
+                        this.display();
+                      } else {
+                        isSyncing = true;
+                        toggle.setValue(true);
+                        isSyncing = false;
+                      }
+                    } catch (e) {
+                      console.error("Confirm password modal callback error:", e);
                     }
-                  } catch (e) {
-                    console.error("Confirm password modal callback error:", e);
-                  }
-                })();
-              }).open();
+                  })();
+                }
+              ).open();
             }
           } catch (e) {
             console.error("Failed to toggle StoneGate:", e);
@@ -2438,72 +3520,29 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         })();
       });
     });
+  }
+  renderMasterPasswordSection(containerEl) {
     new import_obsidian7.Setting(containerEl).setName(t("settings.headings.masterPassword")).setHeading();
-    const hasMasterAny = Boolean(this.plugin.settings.passwordHash || this.plugin.settings.passwordSalt);
-    const masterCorrupted = hasCorruptedCredential(
-      this.plugin.settings.passwordHash,
-      this.plugin.settings.passwordSalt
-    );
-    const passwordSetting = new import_obsidian7.Setting(containerEl).setName(t("settings.masterPassword.passwordName")).setDesc(
-      masterCorrupted ? t("settings.masterPassword.passwordCorruptedDesc") : t("settings.masterPassword.passwordDesc")
-    );
-    if (hasMasterAny) {
-      passwordSetting.addButton(
-        (btn) => btn.setButtonText(t("common.changePassword")).onClick(() => {
-          new PasswordModal(this.app, this.plugin, this.plugin.settings.passwordHash, this.plugin.settings.passwordSalt, t("targets.masterPassword"), (success, hash, salt) => {
-            void (async () => {
-              if (success && hash && salt) {
-                this.plugin.settings.passwordHash = hash;
-                this.plugin.settings.passwordSalt = salt;
-                await this.plugin.saveSettings();
-                this.display();
-              }
-            })();
-          }).open();
-        })
-      ).addButton((btn) => {
-        var _a;
-        btn.setButtonText(t("common.remove"));
-        const dBtn = btn;
-        if (typeof dBtn.setDestructive === "function") {
-          dBtn.setDestructive();
-        } else {
-          (_a = dBtn["setWarning"]) == null ? void 0 : _a.call(dBtn);
-        }
-        btn.onClick(() => {
-          new ConfirmPasswordModal(this.app, this.plugin, this.plugin.settings.passwordHash, this.plugin.settings.passwordSalt, t("targets.masterPassword"), (success) => {
-            void (async () => {
-              if (success) {
-                this.plugin.settings.passwordHash = void 0;
-                this.plugin.settings.passwordSalt = void 0;
-                this.plugin.settings.enabled = false;
-                await this.plugin.saveSettings();
-                this.display();
-              }
-            })();
-          }).open();
-        });
-      });
-    } else {
-      passwordSetting.addButton(
-        (btn) => btn.setButtonText(t("common.setPassword")).setCta().onClick(() => {
-          new PasswordModal(this.app, this.plugin, void 0, void 0, t("targets.masterPassword"), (success, hash, salt) => {
-            void (async () => {
-              if (success && hash && salt) {
-                this.plugin.settings.passwordHash = hash;
-                this.plugin.settings.passwordSalt = salt;
-                await this.plugin.saveSettings();
-                this.display();
-              }
-            })();
-          }).open();
-        })
-      );
-    }
+    this.renderPasswordCredentialControls({
+      containerEl,
+      name: t("settings.masterPassword.passwordName"),
+      desc: t("settings.masterPassword.passwordDesc"),
+      corruptedDesc: t("settings.masterPassword.passwordCorruptedDesc"),
+      targetName: t("targets.masterPassword"),
+      getHash: () => this.plugin.settings.passwordHash,
+      getSalt: () => this.plugin.settings.passwordSalt,
+      setCredential: (hash, salt) => {
+        this.plugin.settings.passwordHash = hash;
+        this.plugin.settings.passwordSalt = salt;
+      },
+      onRemoved: () => {
+        this.plugin.settings.enabled = false;
+      }
+    });
     new import_obsidian7.Setting(containerEl).setName(t("settings.masterPassword.hintName")).setDesc(t("settings.masterPassword.hintDesc")).addText(
       (text) => text.setPlaceholder(t("common.hintPlaceholder")).setValue(this.plugin.settings.passwordHint || "").onChange((value) => {
         this.plugin.settings.passwordHint = value.trim() || void 0;
-        void this.plugin.saveSettings();
+        this.plugin.scheduleSaveSettings();
       })
     );
     new import_obsidian7.Setting(containerEl).setName(t("settings.masterPassword.showHintName")).setDesc(t("settings.masterPassword.showHintDesc")).addToggle(
@@ -2512,6 +3551,8 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         void this.plugin.saveSettings();
       })
     );
+  }
+  renderProtectedPathsSection(containerEl) {
     new import_obsidian7.Setting(containerEl).setName(t("settings.headings.protectedPaths")).setHeading();
     new import_obsidian7.Setting(containerEl).setName(t("settings.protectedPaths.addName")).setDesc(t("settings.protectedPaths.addDesc")).addButton(
       (btn) => btn.setButtonText(t("settings.protectedPaths.addButton")).setCta().onClick(() => {
@@ -2548,13 +3589,17 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
       if (!isRoot) {
         setting.addButton(
           (btn) => btn.setButtonText(t("common.remove")).onClick(async () => {
-            this.plugin.settings.protectedPaths = this.plugin.settings.protectedPaths.filter((p) => p.id !== pathId);
+            this.plugin.settings.protectedPaths = this.plugin.settings.protectedPaths.filter(
+              (p) => p.id !== pathId
+            );
             await this.plugin.saveSettings();
             this.display();
           })
         );
       }
     }
+  }
+  renderBehaviorSection(containerEl) {
     new import_obsidian7.Setting(containerEl).setName(t("settings.headings.behavior")).setHeading();
     new import_obsidian7.Setting(containerEl).setName(t("settings.behavior.lockOnStartupName")).setDesc(t("settings.behavior.lockOnStartupDesc")).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.lockOnStartup).onChange((value) => {
@@ -2565,9 +3610,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
     const blurDesc = new DocumentFragment();
     blurDesc.createSpan({ text: t("settings.behavior.lockOnBlurDesc") });
     blurDesc.createEl("br");
-    blurDesc.createSpan({
-      text: t("settings.behavior.lockOnBlurNote")
-    });
+    blurDesc.createSpan({ text: t("settings.behavior.lockOnBlurNote") });
     new import_obsidian7.Setting(containerEl).setName(t("settings.behavior.lockOnBlurName")).setDesc(blurDesc).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.lockOnBlur).onChange((value) => {
         this.plugin.settings.lockOnBlur = value;
@@ -2579,7 +3622,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         const num = parseInt(value, 10);
         if (!isNaN(num) && num >= 0) {
           this.plugin.settings.blurGracePeriodSeconds = num;
-          void this.plugin.saveSettings();
+          this.plugin.scheduleSaveSettings();
         }
       })
     );
@@ -2588,7 +3631,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         const num = parseInt(value, 10);
         if (!isNaN(num) && num >= 0) {
           this.plugin.settings.maxFailedAttempts = num;
-          void this.plugin.saveSettings();
+          this.plugin.scheduleSaveSettings();
         }
       })
     );
@@ -2597,7 +3640,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         const num = parseInt(value, 10);
         if (!isNaN(num) && num >= 0) {
           this.plugin.settings.lockoutDurationSeconds = num;
-          void this.plugin.saveSettings();
+          this.plugin.scheduleSaveSettings();
         }
       })
     );
@@ -2607,6 +3650,8 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         void this.plugin.saveSettings();
       })
     );
+  }
+  renderGhostModeSection(containerEl) {
     new import_obsidian7.Setting(containerEl).setName(t("settings.headings.ghostModeAndCommands")).setHeading();
     new import_obsidian7.Setting(containerEl).setName(t("settings.ghostMode.keepHiddenName")).setDesc(t("settings.ghostMode.keepHiddenDesc")).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.keepGhostPathsHiddenOnMasterUnlock).onChange((value) => {
@@ -2614,98 +3659,31 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         void this.plugin.saveSettings();
       })
     );
+    this.renderPasswordCredentialControls({
+      containerEl,
+      name: t("settings.ghostMode.unlockMenuPasswordName"),
+      desc: t("settings.ghostMode.unlockMenuPasswordDesc"),
+      corruptedDesc: t("settings.ghostMode.unlockMenuPasswordCorruptedDesc"),
+      targetName: t("targets.unlockMenuPassword"),
+      getHash: () => this.plugin.settings.unlockMenuPasswordHash,
+      getSalt: () => this.plugin.settings.unlockMenuPasswordSalt,
+      setCredential: (hash, salt) => {
+        this.plugin.settings.unlockMenuPasswordHash = hash;
+        this.plugin.settings.unlockMenuPasswordSalt = salt;
+      },
+      confirmCorruptedRemoveWithMaster: true
+    });
     const hasMenuPwd = hasValidCredential(
       this.plugin.settings.unlockMenuPasswordHash,
       this.plugin.settings.unlockMenuPasswordSalt
     );
-    const hasMenuPwdAny = Boolean(
-      this.plugin.settings.unlockMenuPasswordHash || this.plugin.settings.unlockMenuPasswordSalt
-    );
-    const menuPwdCorrupted = hasCorruptedCredential(
-      this.plugin.settings.unlockMenuPasswordHash,
-      this.plugin.settings.unlockMenuPasswordSalt
-    );
-    const unlockMenuPwdSetting = new import_obsidian7.Setting(containerEl).setName(t("settings.ghostMode.unlockMenuPasswordName")).setDesc(
-      menuPwdCorrupted ? t("settings.ghostMode.unlockMenuPasswordCorruptedDesc") : t("settings.ghostMode.unlockMenuPasswordDesc")
-    );
-    if (hasMenuPwdAny) {
-      unlockMenuPwdSetting.addButton(
-        (btn) => btn.setButtonText(t("common.changePassword")).onClick(() => {
-          new PasswordModal(this.app, this.plugin, this.plugin.settings.unlockMenuPasswordHash, this.plugin.settings.unlockMenuPasswordSalt, t("targets.unlockMenuPassword"), (success, hash, salt) => {
-            void (async () => {
-              if (success && hash && salt) {
-                this.plugin.settings.unlockMenuPasswordHash = hash;
-                this.plugin.settings.unlockMenuPasswordSalt = salt;
-                await this.plugin.saveSettings();
-                this.display();
-              }
-            })();
-          }).open();
-        })
-      ).addButton((btn) => {
-        var _a;
-        btn.setButtonText(t("common.remove"));
-        const dBtn = btn;
-        if (typeof dBtn.setDestructive === "function") {
-          dBtn.setDestructive();
-        } else {
-          (_a = dBtn["setWarning"]) == null ? void 0 : _a.call(dBtn);
-        }
-        btn.onClick(() => {
-          if (menuPwdCorrupted) {
-            new ConfirmPasswordModal(this.app, this.plugin, void 0, void 0, t("targets.masterPassword"), (success) => {
-              void (async () => {
-                if (success) {
-                  this.plugin.settings.unlockMenuPasswordHash = void 0;
-                  this.plugin.settings.unlockMenuPasswordSalt = void 0;
-                  await this.plugin.saveSettings();
-                  this.display();
-                }
-              })();
-            }).open();
-            return;
-          }
-          new ConfirmPasswordModal(this.app, this.plugin, this.plugin.settings.unlockMenuPasswordHash, this.plugin.settings.unlockMenuPasswordSalt, t("targets.unlockMenuPassword"), (success) => {
-            void (async () => {
-              if (success) {
-                this.plugin.settings.unlockMenuPasswordHash = void 0;
-                this.plugin.settings.unlockMenuPasswordSalt = void 0;
-                await this.plugin.saveSettings();
-                this.display();
-              }
-            })();
-          }).open();
-        });
-      });
-    } else {
-      unlockMenuPwdSetting.addButton(
-        (btn) => btn.setButtonText(t("common.setPassword")).setCta().onClick(() => {
-          new PasswordModal(this.app, this.plugin, void 0, void 0, t("targets.unlockMenuPassword"), (success, hash, salt) => {
-            void (async () => {
-              if (success && hash && salt) {
-                this.plugin.settings.unlockMenuPasswordHash = hash;
-                this.plugin.settings.unlockMenuPasswordSalt = salt;
-                await this.plugin.saveSettings();
-                this.display();
-              }
-            })();
-          }).open();
-        })
-      );
-    }
     const directUnlockDesc = new DocumentFragment();
-    directUnlockDesc.createSpan({
-      text: t("settings.ghostMode.directUnlockDesc")
-    });
+    directUnlockDesc.createSpan({ text: t("settings.ghostMode.directUnlockDesc") });
     directUnlockDesc.createEl("br");
-    directUnlockDesc.createSpan({
-      text: t("settings.ghostMode.directUnlockNote")
-    });
+    directUnlockDesc.createSpan({ text: t("settings.ghostMode.directUnlockNote") });
     if (!hasMenuPwd) {
       directUnlockDesc.createEl("br");
-      directUnlockDesc.createSpan({
-        text: t("settings.ghostMode.directUnlockInactive")
-      });
+      directUnlockDesc.createSpan({ text: t("settings.ghostMode.directUnlockInactive") });
     }
     new import_obsidian7.Setting(containerEl).setName(t("settings.ghostMode.directUnlockName")).setDesc(directUnlockDesc).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.unlockMenuDirectUnlock).onChange((value) => {
@@ -2716,21 +3694,20 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
     new import_obsidian7.Setting(containerEl).setName(t("settings.ghostMode.unlockMenuHintName")).setDesc(t("settings.ghostMode.unlockMenuHintDesc")).addText(
       (text) => text.setPlaceholder(t("common.hintPlaceholder")).setValue(this.plugin.settings.unlockMenuPasswordHint || "").onChange((value) => {
         this.plugin.settings.unlockMenuPasswordHint = value.trim() || void 0;
-        void this.plugin.saveSettings();
+        this.plugin.scheduleSaveSettings();
       })
     );
+  }
+  renderSecuritySection(containerEl) {
     new import_obsidian7.Setting(containerEl).setName(t("settings.headings.security")).setHeading();
     const recoverySetting = new import_obsidian7.Setting(containerEl).setName(t("settings.security.recoveryCodeName")).setDesc(t("settings.security.recoveryCodeDesc"));
-    if (hasValidCredential(this.plugin.settings.recoveryCodeHash, this.plugin.settings.recoveryCodeSalt)) {
+    if (hasValidCredential(
+      this.plugin.settings.recoveryCodeHash,
+      this.plugin.settings.recoveryCodeSalt
+    )) {
       recoverySetting.setDesc(t("settings.security.recoveryCodeConfiguredDesc")).addButton((btn) => {
-        var _a;
         btn.setButtonText(t("settings.security.removeRecoveryCodeButton"));
-        const dBtn = btn;
-        if (typeof dBtn.setDestructive === "function") {
-          dBtn.setDestructive();
-        } else {
-          (_a = dBtn["setWarning"]) == null ? void 0 : _a.call(dBtn);
-        }
+        applyDestructiveStyle(btn);
         btn.onClick(() => {
           new ConfirmPasswordModal(
             this.app,
@@ -2779,6 +3756,8 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         })
       );
     }
+  }
+  renderAppearanceSection(containerEl) {
     new import_obsidian7.Setting(containerEl).setName(t("settings.headings.appearance")).setHeading();
     new import_obsidian7.Setting(containerEl).setName(t("settings.appearance.showTitleName")).setDesc(t("settings.appearance.showTitleDesc")).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.showStoneGateTitle).onChange((value) => {
@@ -2789,7 +3768,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
     new import_obsidian7.Setting(containerEl).setName(t("settings.appearance.customTitleName")).setDesc(t("settings.appearance.customTitleDesc")).addText(
       (text) => text.setPlaceholder("StoneGate").setValue(this.plugin.settings.customTitle || "").onChange((value) => {
         this.plugin.settings.customTitle = value.trim() || void 0;
-        void this.plugin.saveSettings();
+        this.plugin.scheduleSaveSettings();
       })
     );
     new import_obsidian7.Setting(containerEl).setName(t("settings.appearance.showFullTitleBarName")).setDesc(t("settings.appearance.showFullTitleBarDesc")).addToggle(
@@ -2801,7 +3780,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
     new import_obsidian7.Setting(containerEl).setName(t("settings.appearance.customBackgroundName")).setDesc(t("settings.appearance.customBackgroundDesc")).addText((text) => {
       text.setPlaceholder("https://example.com/image.jpg").setValue(this.plugin.settings.customBackgroundUrl || "").onChange((value) => {
         this.plugin.settings.customBackgroundUrl = value.trim();
-        void this.plugin.saveSettings();
+        this.plugin.scheduleSaveSettings();
       });
       new ImagePathSuggest(this.app, text.inputEl);
     });
@@ -2810,7 +3789,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         var _a;
         return slider.setLimits(2, 10, 1).setValue((_a = this.plugin.settings.customBackgroundBlurPx) != null ? _a : 10).setDynamicTooltip().onChange((value) => {
           this.plugin.settings.customBackgroundBlurPx = value;
-          void this.plugin.saveSettings();
+          this.plugin.scheduleSaveSettings();
         });
       }
     );
@@ -2959,12 +3938,27 @@ var UnlockPathModal = class extends import_obsidian8.FuzzySuggestModal {
 };
 
 // src/main.ts
+var DEFAULT_SAVE_DEBOUNCE_MS = 300;
 var StoneGatePlugin = class extends import_obsidian9.Plugin {
   constructor() {
     super(...arguments);
     this.currentFilePath = null;
+    this.saveQueue = Promise.resolve();
+    this.pendingSaveTimer = null;
+    this.pendingSaveDirty = false;
+    this.ownerDoc = null;
+    this.ownerWin = null;
+    this.boundVisibilityFlush = () => {
+      var _a;
+      if (((_a = this.ownerDoc) == null ? void 0 : _a.visibilityState) === "hidden" && this.pendingSaveDirty) {
+        void this.flushPendingSave();
+      }
+    };
   }
   async onload() {
+    this.ownerDoc = resolveOwnerDocument();
+    this.ownerWin = resolveOwnerWindow(this.ownerDoc);
+    this.ownerDoc.addEventListener("visibilitychange", this.boundVisibilityFlush);
     await this.loadSettings();
     this.overlay = new LockOverlay(this.app, this.settings, async () => {
       await this.saveSettings();
@@ -3003,6 +3997,11 @@ var StoneGatePlugin = class extends import_obsidian9.Plugin {
         this.currentFilePath = newPath;
       })
     );
+    this.registerEvent(
+      this.app.vault.on("rename", (file, oldPath) => {
+        this.handleVaultRename(oldPath, file.path);
+      })
+    );
     this.addSettingTab(new StoneGateSettingTab(this.app, this));
     this.addCommand({
       id: "lock-vault",
@@ -3025,14 +4024,7 @@ var StoneGatePlugin = class extends import_obsidian9.Plugin {
       id: "lock-folder",
       name: t("commands.lockCurrentFolder"),
       callback: () => {
-        const file = this.app.workspace.getActiveFile();
-        if (file && this.settings.enabled) {
-          const matchingPath = this.lockManager.getMatchingPath(file.path);
-          if (matchingPath && this.lockManager.hasCredentialForPath(matchingPath)) {
-            this.lockManager.lock(matchingPath.id);
-            this.lockManager.triggerLock(file.path);
-          }
-        }
+        this.executeLockCurrentFolderCommand();
       }
     });
     this.addCommand({
@@ -3074,17 +4066,105 @@ var StoneGatePlugin = class extends import_obsidian9.Plugin {
       }
     });
   }
+  executeLockCurrentFolderCommand() {
+    const file = this.app.workspace.getActiveFile();
+    if (!file || !this.settings.enabled)
+      return;
+    const matchingPath = this.lockManager.getMatchingPath(file.path);
+    if (!matchingPath || !this.lockManager.hasCredentialForPath(matchingPath))
+      return;
+    if (isRootPath(matchingPath.path)) {
+      this.lockManager.lockAll();
+    } else {
+      this.lockManager.lock(matchingPath.id);
+    }
+    this.lockManager.triggerLock(file.path);
+  }
+  handleVaultRename(oldPath, newPath) {
+    const oldNorm = normalizeProtectedPath(oldPath);
+    const newNorm = normalizeProtectedPath(newPath);
+    if (this.currentFilePath) {
+      const currentNorm = normalizeProtectedPath(this.currentFilePath);
+      if (currentNorm === oldNorm) {
+        this.currentFilePath = newPath;
+      } else if (currentNorm.startsWith(oldNorm + "/")) {
+        this.currentFilePath = newNorm + currentNorm.slice(oldNorm.length);
+      }
+    }
+    const changed = this.lockManager.handlePathRename(oldPath, newPath);
+    if (changed) {
+      void this.saveSettings();
+    }
+  }
   onunload() {
-    this.overlay.dispose();
-    this.lockManager.dispose();
+    var _a, _b;
+    if (this.ownerDoc) {
+      this.ownerDoc.removeEventListener("visibilitychange", this.boundVisibilityFlush);
+    }
+    void this.flushPendingSave();
+    (_a = this.overlay) == null ? void 0 : _a.dispose();
+    (_b = this.lockManager) == null ? void 0 : _b.dispose();
   }
   async loadSettings() {
     this.settings = validateAndNormalizeSettings(await this.loadData());
   }
-  async saveSettings() {
+  cancelPendingSaveTimer() {
+    var _a;
+    if (this.pendingSaveTimer !== null) {
+      const win = (_a = this.ownerWin) != null ? _a : window;
+      win.clearTimeout(this.pendingSaveTimer);
+      this.pendingSaveTimer = null;
+    }
+  }
+  applyNormalizedSettingsAndNotify() {
+    var _a, _b;
     Object.assign(this.settings, validateAndNormalizeSettings(this.settings));
-    await this.saveData(this.settings);
-    this.overlay.updateSettings(this.settings);
-    this.lockManager.updateSettings(this.settings);
+    (_a = this.overlay) == null ? void 0 : _a.updateSettings(this.settings);
+    (_b = this.lockManager) == null ? void 0 : _b.updateSettings(this.settings);
+  }
+  enqueueDiskSave() {
+    const next = this.saveQueue.catch(() => {
+    }).then(async () => {
+      await this.saveData(this.settings);
+    });
+    this.saveQueue = next;
+    return next;
+  }
+  /**
+   * Immediately normalizes, updates runtime components, and persists settings in strict serial order.
+   * Always cancels any pending debounced save so security-critical writes never race or get overwritten.
+   */
+  async saveSettings() {
+    this.cancelPendingSaveTimer();
+    this.pendingSaveDirty = false;
+    this.applyNormalizedSettingsAndNotify();
+    await this.enqueueDiskSave();
+  }
+  /**
+   * Debounces disk persistence and heavy manager/overlay refreshes for continuous UI controls
+   * (text inputs, sliders). Security-critical settings should call `saveSettings()` directly.
+   */
+  scheduleSaveSettings(delayMs = DEFAULT_SAVE_DEBOUNCE_MS) {
+    var _a;
+    this.pendingSaveDirty = true;
+    this.cancelPendingSaveTimer();
+    const win = (_a = this.ownerWin) != null ? _a : window;
+    this.pendingSaveTimer = win.setTimeout(() => {
+      this.pendingSaveTimer = null;
+      if (!this.pendingSaveDirty)
+        return;
+      void this.saveSettings().catch((err) => {
+        console.error("StoneGate: scheduled settings save failed", err);
+      });
+    }, Math.max(0, delayMs));
+  }
+  /** Flushes any pending debounced save immediately (used on Settings hide, tab hide, and plugin unload). */
+  async flushPendingSave() {
+    if (this.pendingSaveDirty || this.pendingSaveTimer !== null) {
+      await this.saveSettings();
+      return;
+    }
+    await this.saveQueue.catch(() => {
+    });
   }
 };

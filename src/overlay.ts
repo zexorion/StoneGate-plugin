@@ -1,20 +1,50 @@
-import { App, Notice, Scope, TFile, setIcon } from "obsidian";
+import { App, Notice, Scope, setIcon } from "obsidian";
 import { LockScreenSettings, ProtectedPath } from "./types";
 import { verifyPassword } from "./crypto";
-import { RecoveryBypassModal } from "./ui/modals/recovery-modal";
-import {
-  escapeCssUrl,
-  hasValidCredential,
-  isRootPath,
-  resolveEffectiveCredential,
-} from "./utils/paths";
+import { RecoveryAttemptGuard, RecoveryBypassModal } from "./ui/modals/recovery-modal";
+import { BackgroundManager } from "./ui/background-manager";
+import { hasValidCredential, isRootPath, resolveEffectiveCredential } from "./utils/paths";
+import { isMacPlatform, resolveOwnerDocument, resolveOwnerWindow } from "./utils/dom";
 import { t } from "./i18n";
 
 type UnlockCallback = (success: boolean) => void;
 
-export class LockOverlay {
+const DEFAULT_RECOVERY_ATTEMPT_LIMIT = 5;
+const MIN_RECOVERY_COOLDOWN_SECONDS = 30;
+
+/** IME composition, dead keys and "Process" keys must reach the input untouched. */
+function isTextCompositionEvent(e: KeyboardEvent): boolean {
+  return e.isComposing || e.key === "Process" || e.key === "Dead" || e.keyCode === 229;
+}
+
+function isEditingShortcut(e: KeyboardEvent, keyLower: string): boolean {
+  return (
+    (e.ctrlKey || e.metaKey) &&
+    !e.altKey &&
+    !e.shiftKey &&
+    ["a", "c", "v", "x", "z", "y"].includes(keyLower)
+  );
+}
+
+/** Windows/Linux AltGr characters such as @ \ { [ ] } ~ | € on international layouts. */
+function isAltGraphPrintable(e: KeyboardEvent): boolean {
+  if (e.metaKey || e.key.length !== 1) return false;
+  const altGraph = typeof e.getModifierState === "function" && e.getModifierState("AltGraph");
+  // Windows reports AltGr as Ctrl+Alt; exclude plain ASCII letters/digits so real Ctrl+Alt shortcuts stay blocked.
+  return altGraph || (e.ctrlKey && e.altKey && !/^[a-z0-9]$/i.test(e.key));
+}
+
+/** macOS Option-based characters (e.g. Option+2 = ™). */
+function isMacOptionPrintable(e: KeyboardEvent): boolean {
+  return e.altKey && !e.ctrlKey && !e.metaKey && e.key.length === 1 && isMacPlatform();
+}
+
+export class LockOverlay implements RecoveryAttemptGuard {
   private app: App;
   private settings: LockScreenSettings;
+  private readonly doc: Document;
+  private readonly win: Window;
+
   private containerEl: HTMLElement | null = null;
   private bgLayerEl: HTMLElement | null = null;
   private inputEl: HTMLInputElement | null = null;
@@ -27,6 +57,7 @@ export class LockOverlay {
   private appNameEl: HTMLElement | null = null;
   private titleEl: HTMLElement | null = null;
   private hintEl: HTMLElement | null = null;
+  private background: BackgroundManager | null = null;
 
   private currentCallback: UnlockCallback | null = null;
   private currentPath: ProtectedPath | null = null;
@@ -42,138 +73,55 @@ export class LockOverlay {
   private isRecoveryPromptOpen = false;
   private isShowing = false;
   private isVerifying = false;
+  private disposed = false;
+  private listenersAttached = false;
 
   private lockScope: Scope | null = null;
   private scopeActive = false;
 
-  private handleWindowFocusReturn() {
-    if (!this.isVisible()) return;
-    const isLockedOut = this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil;
-    if (isLockedOut || this.isVerifying) return;
-    window.setTimeout(() => {
-      if (this.isVisible() && !this.isVerifying && this.inputEl) {
-        this.inputEl.focus();
-      }
-    }, 50);
-  }
+  // Recovery code brute-force protection (kept on the overlay so closing/reopening the modal can't reset it).
+  private recoveryFailedAttempts = 0;
+  private recoveryCooldownUntil = 0;
 
   constructor(app: App, settings: LockScreenSettings, saveSettings: () => Promise<void>) {
     this.app = app;
     this.settings = settings;
     this.saveSettings = saveSettings;
+    this.doc = resolveOwnerDocument();
+    this.win = resolveOwnerWindow(this.doc);
     this.createOverlay();
+    // Warm the background immediately so it is decoded before the first lock.
+    this.applyBackground();
   }
 
   updateSettings(settings: LockScreenSettings) {
     this.settings = settings;
-    this.applyBackgroundStyles();
+    this.applyBackground();
     this.syncTitleBarClass();
+  }
+
+  private applyBackground() {
+    this.background?.apply(this.settings.customBackgroundUrl, this.settings.customBackgroundBlurPx);
   }
 
   private syncTitleBarClass() {
     if (this.isShowing && this.settings.showFullTitleBar) {
-      activeDocument.body.addClass("sg-full-titlebar");
+      this.doc.body.addClass("sg-full-titlebar");
     } else {
-      activeDocument.body.removeClass("sg-full-titlebar");
+      this.doc.body.removeClass("sg-full-titlebar");
     }
   }
 
-  private resolveBackgroundUrl(url: string): string {
-    if (!url) return "";
-    url = url.trim();
-
-    if (/^(https?:\/\/|data:|app:\/\/)/i.test(url)) {
-      return url;
-    }
-
-    if (url.startsWith("obsidian://")) {
-      try {
-        const parsed = new URL(url);
-        const filePath = parsed.searchParams.get("file") || parsed.searchParams.get("path");
-        if (filePath) {
-          const file = this.app.metadataCache.getFirstLinkpathDest(decodeURIComponent(filePath), "") || 
-                       this.app.vault.getAbstractFileByPath(decodeURIComponent(filePath));
-          if (file && file instanceof TFile) {
-            return this.app.vault.getResourcePath(file);
-          }
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    const file = this.app.metadataCache.getFirstLinkpathDest(url, "") || 
-                 this.app.vault.getAbstractFileByPath(url);
-    if (file && file instanceof TFile) {
-      return this.app.vault.getResourcePath(file);
-    }
-
-    const isWindowsAbsolute = /^[a-zA-Z]:[\\/]/i.test(url) || url.startsWith("\\\\");
-    const isPosixAbsolute = url.startsWith("/");
-
-    if (isWindowsAbsolute || isPosixAbsolute) {
-      const normalizedPath = url.replace(/\\/g, "/");
-      if (normalizedPath.startsWith("/")) {
-        return `app://local${normalizedPath}`;
-      } else {
-        return `app://local/${normalizedPath}`;
-      }
-    }
-
-    return url;
-  }
-
-  private applyBackgroundStyles() {
-    if (!this.containerEl || !this.bgLayerEl) return;
-    
-    const bgUrlSetting = this.settings.customBackgroundUrl;
-    if (!bgUrlSetting) {
-      this.bgLayerEl.setCssStyles({
-        backgroundImage: "",
-        backgroundSize: "",
-        backgroundPosition: "",
-        filter: "",
-        transform: "",
-        webkitTransform: ""
-      });
-      return;
-    }
-
-    let resolvedUrl = "";
-    try {
-      resolvedUrl = this.resolveBackgroundUrl(bgUrlSetting);
-    } catch (e) {
-      console.warn("StoneGate: Background url resolution threw error:", e);
-    }
-
-    if (resolvedUrl) {
-      const blurPx = Math.min(10, Math.max(2, this.settings.customBackgroundBlurPx ?? 10));
-      const safeUrl = escapeCssUrl(resolvedUrl);
-      this.bgLayerEl.setCssStyles({
-        backgroundImage: `linear-gradient(rgba(0, 0, 0, 0.65), rgba(0, 0, 0, 0.65)), url('${safeUrl}')`,
-        backgroundSize: "cover",
-        backgroundPosition: "center",
-        filter: `blur(${blurPx}px)`,
-        transform: "scale(1.1)",
-        webkitTransform: "scale(1.1)"
-      });
-    } else {
-      this.bgLayerEl.setCssStyles({
-        backgroundImage: "",
-        backgroundSize: "",
-        backgroundPosition: "",
-        filter: "",
-        transform: "",
-        webkitTransform: ""
-      });
-    }
+  private isLockedOut(): boolean {
+    return Boolean(this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil);
   }
 
   private createOverlay() {
-    this.containerEl = activeDocument.createElement("div");
+    this.containerEl = this.doc.createElement("div");
     this.containerEl.addClass("sg-overlay-container", "sg-overlay-hidden");
 
     this.bgLayerEl = this.containerEl.createDiv("sg-background-layer");
+    this.background = new BackgroundManager(this.app, this.doc, this.win, this.containerEl, this.bgLayerEl);
 
     const card = this.containerEl.createDiv("sg-overlay-card");
     this.appNameEl = card.createEl("div", { text: "StoneGate", cls: "sg-app-name" });
@@ -192,11 +140,7 @@ export class LockOverlay {
       if (!this.inputEl) return;
       const isPassword = this.inputEl.type === "password";
       this.inputEl.type = isPassword ? "text" : "password";
-      if (isPassword) {
-        setIcon(eyeToggle, "eye-off");
-      } else {
-        setIcon(eyeToggle, "eye");
-      }
+      setIcon(eyeToggle, isPassword ? "eye-off" : "eye");
     });
 
     this.hintEl = card.createDiv("sg-hint");
@@ -229,29 +173,36 @@ export class LockOverlay {
       e.stopPropagation();
     });
 
-    activeDocument.body.appendChild(this.containerEl);
+    this.doc.body.appendChild(this.containerEl);
 
     // NOTE: raw DOM MutationObserver required for tamper protection to guarantee lock overlay remains on top
     this.observer = new MutationObserver((mutations) => {
-      mutations.forEach((mutation) => {
-        if (mutation.type === "childList") {
-          const removedNodes = Array.from(mutation.removedNodes);
-          if (this.containerEl && removedNodes.includes(this.containerEl)) {
-            activeDocument.body.appendChild(this.containerEl);
-          }
+      if (this.disposed || !this.containerEl) return;
+      for (const mutation of mutations) {
+        if (mutation.type !== "childList") continue;
+        if (Array.from(mutation.removedNodes).includes(this.containerEl)) {
+          this.doc.body.appendChild(this.containerEl);
+          return;
         }
-      });
+      }
     });
-    this.observer.observe(activeDocument.body, { childList: true });
+    this.observer.observe(this.doc.body, { childList: true });
+  }
+
+  private getRecoveryInput(): HTMLInputElement | null {
+    const recoveryModal = this.doc.querySelector(".sg-recovery-modal-container");
+    return (recoveryModal?.querySelector("input") as HTMLInputElement | null) ?? null;
   }
 
   private handleKeydown(e: KeyboardEvent) {
     if (!this.isVisible()) return;
-    
-    // Unconditionally block Developer Tools shortcuts (Ctrl+Shift+I, Ctrl+Shift+J, Ctrl+Shift+C, F12, Cmd+Alt+I)
-    const keyLower = e.key.toLowerCase();
-    const isDevToolsShortcut = 
-      e.key === "F12" ||
+
+    const key = e.key ?? "";
+    const keyLower = key.toLowerCase();
+
+    // Unconditionally block Developer Tools / reload / close shortcuts.
+    const isDevToolsShortcut =
+      key === "F12" ||
       ((e.ctrlKey || e.metaKey) && e.shiftKey && ["i", "j", "c"].includes(keyLower)) ||
       ((e.ctrlKey || e.metaKey) && e.altKey && ["i", "j", "c"].includes(keyLower)) ||
       ((e.ctrlKey || e.metaKey) && ["r", "w"].includes(keyLower));
@@ -262,24 +213,25 @@ export class LockOverlay {
       return;
     }
 
-    const isRecoveryModalOpen = !!activeDocument.querySelector(".sg-recovery-modal-container");
-    const recoveryModal = activeDocument.querySelector(".sg-recovery-modal-container");
-    const recoveryInput = recoveryModal?.querySelector("input") as HTMLInputElement;
+    const recoveryInput = this.getRecoveryInput();
+    const isRecoveryModalOpen = recoveryInput !== null || !!this.doc.querySelector(".sg-recovery-modal-container");
+    const activeEl = this.doc.activeElement;
+    const isFocusOnOurInput = activeEl === this.inputEl || (recoveryInput !== null && activeEl === recoveryInput);
 
-    const activeEl = activeDocument.activeElement;
-    const isFocusOnOurInput = (activeEl === this.inputEl) || (recoveryInput && activeEl === recoveryInput);
+    // Let IME composition / dead keys reach the input (and never submit on the composition-confirming Enter).
+    if (isFocusOnOurInput && isTextCompositionEvent(e)) {
+      return;
+    }
 
     const hasModifier = e.ctrlKey || e.metaKey || e.altKey;
-    
     if (hasModifier) {
-      // Allow standard editing shortcuts inside the input field:
-      // Ctrl/Cmd + A, C, V, X, Z, Y (only when shift is NOT pressed)
-      const isEditingShortcut = !e.shiftKey && ["a", "c", "v", "x", "z", "y"].includes(keyLower);
-      
-      if (isFocusOnOurInput && isEditingShortcut) {
+      if (
+        isFocusOnOurInput &&
+        (isEditingShortcut(e, keyLower) || isAltGraphPrintable(e) || isMacOptionPrintable(e))
+      ) {
         return;
       }
-      
+
       e.stopPropagation();
       e.preventDefault();
       return;
@@ -288,19 +240,16 @@ export class LockOverlay {
     if (!isFocusOnOurInput) {
       e.stopPropagation();
       e.preventDefault();
-      
+
       if (isRecoveryModalOpen && recoveryInput) {
         recoveryInput.focus();
-      } else if (this.inputEl) {
-        const isLockedOut = this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil;
-        if (!isLockedOut && !this.isVerifying) {
-          this.inputEl.focus();
-        }
+      } else if (this.inputEl && !this.isLockedOut() && !this.isVerifying) {
+        this.inputEl.focus();
       }
       return;
     }
 
-    if (e.key === "Enter") {
+    if (key === "Enter") {
       if (isRecoveryModalOpen) {
         return;
       }
@@ -310,39 +259,65 @@ export class LockOverlay {
       return;
     }
 
-    if (e.key === "Escape") {
+    if (key === "Escape") {
       e.stopPropagation();
       e.preventDefault();
-      return;
     }
   }
 
   private handleFocus(e: FocusEvent) {
     if (!this.isVisible()) return;
 
-    const isRecoveryModalOpen = !!activeDocument.querySelector(".sg-recovery-modal-container");
-    const recoveryModal = activeDocument.querySelector(".sg-recovery-modal-container");
-    const recoveryInput = recoveryModal?.querySelector("input") as HTMLInputElement;
+    const recoveryInput = this.getRecoveryInput();
 
-    if (isRecoveryModalOpen && recoveryInput) {
+    if (recoveryInput) {
       if (e.target !== recoveryInput) {
         e.stopPropagation();
         recoveryInput.focus();
       }
     } else if (this.inputEl && e.target !== this.inputEl) {
-      const isLockedOut = this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil;
-      if (!isLockedOut && !this.isVerifying) {
+      if (!this.isLockedOut() && !this.isVerifying) {
         e.stopPropagation();
         this.inputEl.focus();
       }
     }
   }
 
+  private handleWindowFocusReturn() {
+    if (!this.isVisible()) return;
+    if (this.isLockedOut() || this.isVerifying) return;
+    this.win.setTimeout(() => {
+      if (!this.disposed && this.isVisible() && !this.isVerifying && this.inputEl) {
+        this.inputEl.focus();
+      }
+    }, 50);
+  }
+
+  private setWorkspacePointerEvents(disabled: boolean) {
+    const workspace = this.doc.body.querySelector(".workspace") as HTMLElement | null;
+    if (workspace) workspace.setCssStyles({ pointerEvents: disabled ? "none" : "" });
+  }
+
+  private attachListeners() {
+    if (this.listenersAttached) return;
+    this.listenersAttached = true;
+    this.win.addEventListener("keydown", this.boundHandleKeydown, { capture: true });
+    this.doc.addEventListener("focus", this.boundHandleFocus, true);
+    this.win.addEventListener("focus", this.boundHandleWindowFocus);
+  }
+
+  private detachListeners() {
+    this.listenersAttached = false;
+    this.win.removeEventListener("keydown", this.boundHandleKeydown, { capture: true });
+    this.doc.removeEventListener("focus", this.boundHandleFocus, true);
+    this.win.removeEventListener("focus", this.boundHandleWindowFocus);
+  }
+
   public show(path: ProtectedPath, previousFile: string | null, callback: UnlockCallback) {
-    if (!this.containerEl) return;
+    if (!this.containerEl || this.disposed) return;
 
     if (this.hideTimer !== null) {
-      window.clearTimeout(this.hideTimer);
+      this.win.clearTimeout(this.hideTimer);
       this.hideTimer = null;
     }
 
@@ -351,14 +326,14 @@ export class LockOverlay {
     this.currentPath = path;
     this.previousFile = previousFile;
     this.currentCallback = callback;
-    
+
     if (this.settings.showStoneGateTitle) {
       this.appNameEl!.show();
       this.appNameEl!.textContent = this.settings.customTitle || "StoneGate";
     } else {
       this.appNameEl!.hide();
     }
-    
+
     const isRoot = isRootPath(path.path);
     const displayLabel = path.label && !(isRoot && path.label === "Vault")
       ? path.label
@@ -376,7 +351,7 @@ export class LockOverlay {
     if (this.inputEl) {
       this.inputEl.placeholder = t("overlay.passwordPlaceholder");
     }
-    
+
     let hintText = "";
     const usesOwnPassword = Boolean(path.passwordHash || path.passwordSalt);
     if (path.showHint && path.passwordHint) {
@@ -386,27 +361,23 @@ export class LockOverlay {
     }
     this.hintEl!.textContent = hintText;
 
+    // Background is applied immediately (memoized; no layoutReady wait).
+    this.applyBackground();
+
     this.containerEl.removeClass("sg-overlay-hidden");
     this.containerEl.removeClass("sg-overlay-fade-out");
     this.containerEl.addClass("sg-overlay-fade-in");
-    activeDocument.body.addClass("sg-locked");
+    this.doc.body.addClass("sg-locked");
     this.syncTitleBarClass();
-    
-    // Disable workspace pointer events
-    const disableWorkspacePointerEvents = () => {
-      if (!this.isShowing) return;
-      const workspace = activeDocument.body.querySelector(".workspace") as HTMLElement;
-      if (workspace) workspace.setCssStyles({ pointerEvents: "none" });
-    };
-    disableWorkspacePointerEvents();
+
+    this.setWorkspacePointerEvents(true);
     if (!this.app.workspace.layoutReady) {
-      this.app.workspace.onLayoutReady(() => disableWorkspacePointerEvents());
+      this.app.workspace.onLayoutReady(() => {
+        if (!this.disposed && this.isShowing) this.setWorkspacePointerEvents(true);
+      });
     }
 
-    // Block keyboard events
-    window.addEventListener("keydown", this.boundHandleKeydown, { capture: true });
-    activeDocument.addEventListener("focus", this.boundHandleFocus, true);
-    window.addEventListener("focus", this.boundHandleWindowFocus);
+    this.attachListeners();
 
     if (!this.lockScope) {
       this.lockScope = new Scope();
@@ -416,25 +387,16 @@ export class LockOverlay {
       this.scopeActive = true;
     }
 
-    // Hook into Obsidian layout lifecycle
-    if (this.app.workspace.layoutReady) {
-      this.applyBackgroundStyles();
-    } else {
-      this.app.workspace.onLayoutReady(() => {
-        this.applyBackgroundStyles();
-      });
-    }
-
     if (this.inputEl) {
       this.inputEl.value = "";
       this.errorEl!.textContent = "";
       this.updateLockoutUI();
-      
-      if (this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil) {
+
+      if (this.isLockedOut()) {
         this.startLockoutTimer();
       } else {
-        window.setTimeout(() => {
-          if (this.isShowing && !this.isVerifying) {
+        this.win.setTimeout(() => {
+          if (!this.disposed && this.isShowing && !this.isVerifying) {
             this.inputEl?.focus();
           }
         }, 50);
@@ -454,38 +416,35 @@ export class LockOverlay {
     this.isVerifying = false;
 
     if (this.hideTimer !== null) {
-      window.clearTimeout(this.hideTimer);
+      this.win.clearTimeout(this.hideTimer);
     }
 
     this.containerEl.removeClass("sg-overlay-fade-in");
     this.containerEl.addClass("sg-overlay-fade-out");
 
-    this.hideTimer = window.setTimeout(() => {
+    this.hideTimer = this.win.setTimeout(() => {
       this.hideTimer = null;
-      if (this.isShowing) return;
-      if (this.containerEl) {
-        this.containerEl.addClass("sg-overlay-hidden");
-      }
-      activeDocument.body.removeClass("sg-locked");
-      activeDocument.body.removeClass("sg-full-titlebar");
-      const restoreWorkspacePointerEvents = () => {
-        if (this.isShowing) return;
-        const workspace = activeDocument.body.querySelector(".workspace") as HTMLElement;
-        if (workspace) workspace.setCssStyles({ pointerEvents: "" });
-      };
-      restoreWorkspacePointerEvents();
-      if (!this.app.workspace.layoutReady) {
-        this.app.workspace.onLayoutReady(() => restoreWorkspacePointerEvents());
-      }
-      window.removeEventListener("keydown", this.boundHandleKeydown, { capture: true });
-      activeDocument.removeEventListener("focus", this.boundHandleFocus, true);
-      window.removeEventListener("focus", this.boundHandleWindowFocus);
-
-      if (this.lockScope && this.scopeActive) {
-        this.app.keymap.popScope(this.lockScope);
-        this.scopeActive = false;
-      }
+      if (this.isShowing || this.disposed) return;
+      this.finishHide();
     }, 300); // match animation duration
+  }
+
+  private finishHide() {
+    this.containerEl?.addClass("sg-overlay-hidden");
+    this.doc.body.removeClass("sg-locked");
+    this.doc.body.removeClass("sg-full-titlebar");
+    this.setWorkspacePointerEvents(false);
+    if (!this.app.workspace.layoutReady) {
+      this.app.workspace.onLayoutReady(() => {
+        if (!this.disposed && !this.isShowing) this.setWorkspacePointerEvents(false);
+      });
+    }
+    this.detachListeners();
+
+    if (this.lockScope && this.scopeActive) {
+      this.app.keymap.popScope(this.lockScope);
+      this.scopeActive = false;
+    }
   }
 
   private async handleSuccessfulUnlock() {
@@ -498,6 +457,8 @@ export class LockOverlay {
     this.settings.failedAttempts = 0;
     this.settings.totalIntruderAttempts = 0;
     this.settings.lockoutUntil = 0;
+    this.recoveryFailedAttempts = 0;
+    this.recoveryCooldownUntil = 0;
     await this.saveSettings();
     this.updateLockoutUI();
     const callback = this.currentCallback;
@@ -520,7 +481,7 @@ export class LockOverlay {
       return;
     }
 
-    if (this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil) {
+    if (this.isLockedOut()) {
       return;
     }
 
@@ -574,7 +535,7 @@ export class LockOverlay {
       this.settings.failedAttempts++;
       this.settings.totalIntruderAttempts++;
       this.errorEl!.textContent = t("overlay.incorrectPassword");
-      
+
       this.inputEl.classList.remove("sg-shake");
       void this.inputEl.offsetWidth; // trigger reflow
       this.inputEl.classList.add("sg-shake");
@@ -593,12 +554,50 @@ export class LockOverlay {
       this.isVerifying = false;
       if (this.isShowing) {
         this.updateLockoutUI();
-        const isLockedOut = this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil;
-        if (!isLockedOut && this.inputEl) {
+        if (!this.isLockedOut() && this.inputEl) {
           this.inputEl.focus();
         }
       }
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // RecoveryAttemptGuard
+  // ---------------------------------------------------------------------------
+
+  public getRecoveryAttemptLimit(): number {
+    return this.settings.maxFailedAttempts > 0 ? this.settings.maxFailedAttempts : DEFAULT_RECOVERY_ATTEMPT_LIMIT;
+  }
+
+  public getRecoveryFailedAttempts(): number {
+    return this.recoveryFailedAttempts;
+  }
+
+  public getRecoveryCooldownRemainingMs(): number {
+    return Math.max(0, this.recoveryCooldownUntil - Date.now());
+  }
+
+  public async recordRecoveryFailure(): Promise<void> {
+    this.recoveryFailedAttempts++;
+    this.settings.totalIntruderAttempts++;
+
+    if (this.recoveryFailedAttempts >= this.getRecoveryAttemptLimit()) {
+      const cooldownSeconds = Math.max(
+        MIN_RECOVERY_COOLDOWN_SECONDS,
+        this.settings.lockoutDurationSeconds || 60
+      );
+      this.recoveryCooldownUntil = Date.now() + cooldownSeconds * 1000;
+      this.recoveryFailedAttempts = 0;
+      this.settings.lockoutUntil = Math.max(this.settings.lockoutUntil || 0, this.recoveryCooldownUntil);
+      await this.saveSettings();
+      if (this.isShowing) {
+        this.updateLockoutUI();
+        this.startLockoutTimer();
+      }
+      return;
+    }
+
+    await this.saveSettings();
   }
 
   private openRecoveryBypassModal() {
@@ -617,11 +616,11 @@ export class LockOverlay {
       })();
     }, () => {
       this.isRecoveryPromptOpen = false;
-    }).open();
+    }, this).open();
   }
 
   private updateLockoutUI() {
-    const isLockedOut = this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil;
+    const isLockedOut = this.isLockedOut();
     const hasRecovery = hasValidCredential(this.settings.recoveryCodeHash, this.settings.recoveryCodeSalt);
     const isCorrupted = resolveEffectiveCredential(this.currentPath, this.settings).status === "corrupted";
 
@@ -630,7 +629,7 @@ export class LockOverlay {
       this.submitBtnEl!.disabled = true;
       this.errorEl!.textContent = "";
       this.counterEl!.textContent = "";
-      
+
       const secondsLeft = Math.ceil((this.settings.lockoutUntil - Date.now()) / 1000);
       this.lockoutEl!.textContent = t("overlay.lockedOutForSeconds", { seconds: secondsLeft });
 
@@ -651,7 +650,7 @@ export class LockOverlay {
       } else {
         this.recoveryBypassEl!.hide();
       }
-      
+
       if (this.settings.maxFailedAttempts > 0 && this.settings.failedAttempts > 0) {
         this.counterEl!.textContent = t("overlay.attemptsCounter", {
           attempts: this.settings.failedAttempts,
@@ -665,14 +664,15 @@ export class LockOverlay {
 
   private startLockoutTimer() {
     if (this.lockoutTimer !== null) {
-      window.clearInterval(this.lockoutTimer);
+      this.win.clearInterval(this.lockoutTimer);
     }
-    
-    this.lockoutTimer = window.setInterval(() => {
-      if (this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil) {
+
+    this.lockoutTimer = this.win.setInterval(() => {
+      if (this.disposed) return;
+      if (this.isLockedOut()) {
         this.updateLockoutUI();
       } else {
-        window.clearInterval(this.lockoutTimer!);
+        if (this.lockoutTimer !== null) this.win.clearInterval(this.lockoutTimer);
         this.lockoutTimer = null;
         this.updateLockoutUI();
         if (this.inputEl && this.isShowing && !this.isVerifying) {
@@ -683,26 +683,26 @@ export class LockOverlay {
   }
 
   public dispose() {
+    this.disposed = true;
     this.isShowing = false;
     this.isVerifying = false;
     if (this.observer) {
       this.observer.disconnect();
+      this.observer = null;
     }
     if (this.lockoutTimer !== null) {
-      window.clearInterval(this.lockoutTimer);
+      this.win.clearInterval(this.lockoutTimer);
       this.lockoutTimer = null;
     }
     if (this.hideTimer !== null) {
-      window.clearTimeout(this.hideTimer);
+      this.win.clearTimeout(this.hideTimer);
       this.hideTimer = null;
     }
-    activeDocument.body.removeClass("sg-locked");
-    activeDocument.body.removeClass("sg-full-titlebar");
-    const workspace = activeDocument.body.querySelector(".workspace") as HTMLElement;
-    if (workspace) workspace.setCssStyles({ pointerEvents: "" });
-    window.removeEventListener("keydown", this.boundHandleKeydown, { capture: true });
-    window.removeEventListener("focus", this.boundHandleWindowFocus);
-    activeDocument.removeEventListener("focus", this.boundHandleFocus, true);
+    this.background?.dispose();
+    this.doc.body.removeClass("sg-locked");
+    this.doc.body.removeClass("sg-full-titlebar");
+    this.setWorkspacePointerEvents(false);
+    this.detachListeners();
     if (this.lockScope && this.scopeActive) {
       this.app.keymap.popScope(this.lockScope);
       this.scopeActive = false;

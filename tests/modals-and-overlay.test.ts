@@ -4,6 +4,7 @@ import { generateSalt, hashPassword, uint8ArrayToBase64 } from "../src/crypto";
 import { LockOverlay } from "../src/overlay";
 import { validateAndNormalizeSettings } from "../src/settings/settings-validation";
 import { ConfirmPasswordModal, PasswordModal } from "../src/ui/modals/password-modal";
+import { EditPathModal } from "../src/ui/modals/path-modals";
 import { RecoveryBypassModal } from "../src/ui/modals/recovery-modal";
 import type StoneGatePlugin from "../src/main";
 
@@ -13,6 +14,7 @@ class FakeEl {
   textContent = "";
   value = "";
   type = "";
+  checked = false;
   disabled = false;
   children: FakeEl[] = [];
   parentNode: FakeEl | null = null;
@@ -73,8 +75,19 @@ class FakeEl {
     this.appendChild(el);
     return el;
   }
-  createDiv(cls?: string) {
-    return this.createEl("div", { cls });
+  createDiv(cls?: string | { cls?: string }) {
+    const clsStr = typeof cls === "string" ? cls : cls?.cls;
+    return this.createEl("div", { cls: clsStr });
+  }
+  createSpan(opts?: { text?: string; cls?: string }) {
+    return this.createEl("span", opts);
+  }
+  click() {
+    if (this.type === "checkbox" && !this.disabled) {
+      this.checked = !this.checked;
+      this.dispatch("change");
+    }
+    this.dispatch("click");
   }
   addEventListener(event: string, cb: (e: unknown) => void) {
     (this.listeners[event] ||= []).push(cb);
@@ -426,5 +439,253 @@ describe("Modal double-callback fixes & LockOverlay race/fail-closed fixes", () 
 
     await new Promise((r) => setTimeout(r, 150));
     expect(results).toEqual([]);
+  });
+
+  it("LockOverlay allows AltGr, IME composition/dead keys, and macOS Option characters while blocking DevTools shortcuts", () => {
+    const winListeners: Record<string, Array<(e: unknown) => void>> = {};
+    const docListeners: Record<string, Array<(e: unknown) => void>> = {};
+    const fakeWin = {
+      addEventListener: (ev: string, cb: (e: unknown) => void) => {
+        (winListeners[ev] ||= []).push(cb);
+      },
+      removeEventListener: (ev: string, cb: (e: unknown) => void) => {
+        winListeners[ev] = (winListeners[ev] || []).filter((fn) => fn !== cb);
+      },
+      setTimeout: globalThis.setTimeout.bind(globalThis),
+      clearTimeout: globalThis.clearTimeout.bind(globalThis),
+      setInterval: globalThis.setInterval.bind(globalThis),
+      clearInterval: globalThis.clearInterval.bind(globalThis),
+    };
+    const localDoc = {
+      body,
+      activeElement: null as FakeEl | null,
+      defaultView: fakeWin,
+      createElement: (tag: string) => new FakeEl(tag),
+      addEventListener: (ev: string, cb: (e: unknown) => void) => {
+        (docListeners[ev] ||= []).push(cb);
+      },
+      removeEventListener: (ev: string, cb: (e: unknown) => void) => {
+        docListeners[ev] = (docListeners[ev] || []).filter((fn) => fn !== cb);
+      },
+      querySelector: () => null,
+      querySelectorAll: () => [],
+    };
+    g.activeDocument = localDoc;
+
+    const app = {
+      workspace: { layoutReady: true, onLayoutReady: () => {} },
+      keymap: { pushScope: () => {}, popScope: () => {} },
+    } as unknown as App;
+    const settings = validateAndNormalizeSettings({
+      enabled: true,
+      passwordHash: "bWFzdGVyLWhhc2g=",
+      passwordSalt: "bWFzdGVyLXNhbHQ=",
+    });
+
+    const overlay = new LockOverlay(app, settings, async () => {});
+    overlay.show(settings.protectedPaths[0], null, () => {});
+    const input = body.children[0].findAll("input")[0];
+    localDoc.activeElement = input;
+
+    const fireKey = (eventInit: Record<string, unknown>) => {
+      const ev = {
+        key: "",
+        keyCode: 0,
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+        isComposing: false,
+        getModifierState: () => false,
+        preventDefault: vi.fn(),
+        stopPropagation: vi.fn(),
+        ...eventInit,
+      };
+      for (const fn of winListeners["keydown"] || []) fn(ev);
+      return ev;
+    };
+
+    // 1. AltGraph printable character (@) -> allowed
+    const altGrEv = fireKey({
+      key: "@",
+      ctrlKey: true,
+      altKey: true,
+      getModifierState: (m: string) => m === "AltGraph",
+    });
+    expect(altGrEv.preventDefault).not.toHaveBeenCalled();
+
+    // 2. Windows Ctrl+Alt printable symbol ({) without AltGraph state -> allowed
+    const winAltGrEv = fireKey({ key: "{", ctrlKey: true, altKey: true });
+    expect(winAltGrEv.preventDefault).not.toHaveBeenCalled();
+
+    // 3. IME composition Enter -> allowed and does NOT submit / preventDefault
+    const imeEnter = fireKey({ key: "Enter", isComposing: true });
+    expect(imeEnter.preventDefault).not.toHaveBeenCalled();
+
+    // 4. Dead / Process key -> allowed
+    const deadKey = fireKey({ key: "Dead" });
+    expect(deadKey.preventDefault).not.toHaveBeenCalled();
+    const processKey = fireKey({ key: "Process", keyCode: 229 });
+    expect(processKey.preventDefault).not.toHaveBeenCalled();
+
+    // 5. DevTools shortcuts remain blocked
+    const devToolsI = fireKey({ key: "I", ctrlKey: true, altKey: true });
+    expect(devToolsI.preventDefault).toHaveBeenCalled();
+    const f12 = fireKey({ key: "F12" });
+    expect(f12.preventDefault).toHaveBeenCalled();
+    const ctrlAltLetter = fireKey({ key: "a", ctrlKey: true, altKey: true });
+    expect(ctrlAltLetter.preventDefault).toHaveBeenCalled();
+
+    // 6. Changing global activeDocument before dispose() still cleans up original doc/win
+    g.activeDocument = {
+      body: new FakeEl("body"),
+      createElement: (tag: string) => new FakeEl(tag),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      querySelector: () => null,
+      querySelectorAll: () => [],
+    };
+    overlay.dispose();
+    expect(body.hasClass("sg-locked")).toBe(false);
+    expect(winListeners["keydown"]).toHaveLength(0);
+    expect(docListeners["focus"]).toHaveLength(0);
+  });
+
+  it("RecoveryBypassModal tracks intruder attempts and enforces cooldown across modal close/reopen", async () => {
+    const recSalt = generateSalt();
+    const recHash = await hashPassword("AB12CD", recSalt);
+
+    const app = {
+      workspace: { layoutReady: true, onLayoutReady: () => {} },
+      keymap: { pushScope: () => {}, popScope: () => {} },
+    } as unknown as App;
+    const saveSettings = vi.fn(async () => {});
+    const settings = validateAndNormalizeSettings({
+      enabled: true,
+      passwordHash: "bWFzdGVyLWhhc2g=",
+      passwordSalt: "bWFzdGVyLXNhbHQ=",
+      maxFailedAttempts: 2,
+      lockoutDurationSeconds: 45,
+      recoveryCodeHash: recHash,
+      recoveryCodeSalt: uint8ArrayToBase64(recSalt),
+    });
+
+    const overlay = new LockOverlay(app, settings, saveSettings);
+    overlay.show(settings.protectedPaths[0], null, () => {});
+
+    const openBypass = () => {
+      const modal = new RecoveryBypassModal(app, settings, () => {}, undefined, overlay);
+      modal.containerEl = new FakeEl("div") as unknown as HTMLElement;
+      modal.contentEl = new FakeEl("div") as unknown as HTMLElement;
+      modal.open();
+      const content = modal.contentEl as unknown as FakeEl;
+      return {
+        modal,
+        input: content.findAll("input")[0],
+        submitBtn: content.findAll("button").slice(-1)[0],
+        errorEl: content.querySelector(".sg-recovery-error")!,
+      };
+    };
+
+    // Attempt 1 (wrong) -> increments intruder count
+    const m1 = openBypass();
+    m1.input.value = "WRONG1";
+    m1.submitBtn.dispatch("click");
+    await vi.waitFor(() => {
+      expect(settings.totalIntruderAttempts).toBe(1);
+    });
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+
+    // Attempt 2 (wrong) -> hits limit (2) and triggers recovery cooldown
+    m1.input.value = "WRONG2";
+    m1.submitBtn.dispatch("click");
+    await vi.waitFor(() => {
+      expect(settings.totalIntruderAttempts).toBe(2);
+    });
+    expect(overlay.getRecoveryCooldownRemainingMs()).toBeGreaterThan(0);
+    m1.modal.close();
+
+    // Reopening a fresh modal still enforces the cooldown (cannot bypass by closing/reopening)
+    const m2 = openBypass();
+    expect(m2.errorEl.textContent).toContain("Locked out");
+    m2.input.value = "AB12CD";
+    m2.submitBtn.dispatch("click");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(overlay.isVisible()).toBe(true);
+    m2.modal.close();
+    overlay.dispose();
+  });
+
+  it("EditPathModal re-fetches live ProtectedPath after password change so unsaved edits persist on Save", async () => {
+    const app = {
+      vault: {
+        getAbstractFileByPath: () => null,
+      },
+    } as unknown as App;
+
+    const settings = validateAndNormalizeSettings({
+      enabled: true,
+      passwordHash: "bWFzdGVyLWhhc2g=",
+      passwordSalt: "bWFzdGVyLXNhbHQ=",
+      protectedPaths: [
+        { id: "default", path: "/", label: "Vault", timeoutMinutes: 3, showHint: false },
+        { id: "p-secret", path: "Secret", label: "OldLabel", timeoutMinutes: 3, showHint: false },
+      ],
+    });
+
+    const plugin = {
+      settings,
+      lockManager: { updateGhostModeStyles: vi.fn() },
+      // Emulate real StoneGatePlugin.saveSettings() replacing protectedPaths objects with fresh validated clones!
+      saveSettings: vi.fn(async () => {
+        Object.assign(settings, validateAndNormalizeSettings(settings));
+      }),
+    } as unknown as StoneGatePlugin;
+
+    const initialPathRef = settings.protectedPaths[1];
+    const onSubmit = vi.fn();
+    const modal = new EditPathModal(app, plugin, initialPathRef, onSubmit);
+    modal.contentEl = new FakeEl("div") as unknown as HTMLElement;
+    modal.open();
+
+    const content = modal.contentEl as unknown as FakeEl;
+    const inputs = content.findAll("input");
+    const labelInput = inputs[0];
+    const timeoutInput = inputs[1];
+    const ghostToggle = inputs[2];
+    const hintInput = inputs[4];
+    const showHintToggle = inputs[5];
+
+    // User edits unsaved fields first
+    labelInput.value = "NewLabel";
+    timeoutInput.value = "7";
+    ghostToggle.click();
+    hintInput.value = "My new hint";
+    showHintToggle.click();
+
+    // Simulate a credential save replacing settings.protectedPaths with brand-new object instances
+    settings.protectedPaths[1].passwordHash = "bmV3LWhhc2g=";
+    settings.protectedPaths[1].passwordSalt = "bmV3LXNhbHQ=";
+    await plugin.saveSettings();
+    // Prove initialPathRef is now detached (stale reference)
+    expect(settings.protectedPaths[1]).not.toBe(initialPathRef);
+
+    // User clicks Save inside the still-open EditPathModal
+    const saveBtn = content.findAll("button").find((b) => b.textContent === "Save")!;
+    saveBtn.dispatch("click");
+
+    await vi.waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith(true);
+    });
+
+    // Live entry in settings.protectedPaths MUST contain BOTH the new password AND all form edits
+    const saved = settings.protectedPaths.find((p) => p.id === "p-secret")!;
+    expect(saved.passwordHash).toBe("bmV3LWhhc2g=");
+    expect(saved.label).toBe("NewLabel");
+    expect(saved.timeoutMinutes).toBe(7);
+    expect(saved.enableGhostMode).toBe(true);
+    expect(saved.showInUnlockMenu).toBe(true);
+    expect(saved.passwordHint).toBe("My new hint");
+    expect(saved.showHint).toBe(true);
   });
 });

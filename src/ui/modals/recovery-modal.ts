@@ -65,20 +65,45 @@ export class RecoveryCodeDisplayModal extends Modal {
   }
 }
 
+/**
+ * Brute-force protection for recovery code attempts. Implemented by LockOverlay so the counter
+ * survives closing/reopening the bypass modal.
+ */
+export interface RecoveryAttemptGuard {
+  getRecoveryAttemptLimit(): number;
+  getRecoveryFailedAttempts(): number;
+  getRecoveryCooldownRemainingMs(): number;
+  recordRecoveryFailure(): Promise<void>;
+}
+
 export class RecoveryBypassModal extends Modal {
   private settings: LockScreenSettings;
   private onResult: (verified: boolean) => void;
   private onCloseCallback?: () => void;
+  private guard?: RecoveryAttemptGuard;
 
   private isClosed = false;
   private isSubmitting = false;
   private settled = false;
 
-  constructor(app: App, settings: LockScreenSettings, onResult: (verified: boolean) => void, onCloseCallback?: () => void) {
+  constructor(
+    app: App,
+    settings: LockScreenSettings,
+    onResult: (verified: boolean) => void,
+    onCloseCallback?: () => void,
+    guard?: RecoveryAttemptGuard
+  ) {
     super(app);
     this.settings = settings;
     this.onResult = onResult;
     this.onCloseCallback = onCloseCallback;
+    this.guard = guard;
+  }
+
+  private getCooldownMessage(): string | null {
+    const remainingMs = this.guard?.getRecoveryCooldownRemainingMs() ?? 0;
+    if (remainingMs <= 0) return null;
+    return t("overlay.lockedOutForSeconds", { seconds: Math.ceil(remainingMs / 1000) });
   }
 
   onOpen() {
@@ -121,6 +146,10 @@ export class RecoveryBypassModal extends Modal {
     });
 
     const errorEl = contentEl.createDiv("sg-recovery-error");
+    const initialCooldown = this.getCooldownMessage();
+    if (initialCooldown) {
+      errorEl.textContent = initialCooldown;
+    }
 
     const btnRow = contentEl.createDiv("sg-recovery-btn-row");
 
@@ -133,6 +162,13 @@ export class RecoveryBypassModal extends Modal {
 
       if (!hasValidCredential(this.settings.recoveryCodeHash, this.settings.recoveryCodeSalt)) {
         errorEl.textContent = t("modals.recoveryBypass.missingOrCorruptedError");
+        return;
+      }
+
+      const cooldownMessage = this.getCooldownMessage();
+      if (cooldownMessage) {
+        errorEl.textContent = cooldownMessage;
+        input.value = "";
         return;
       }
 
@@ -169,9 +205,24 @@ export class RecoveryBypassModal extends Modal {
           this.close();
           this.onResult(true);
         } else {
-          errorEl.textContent = t("modals.recoveryBypass.invalidCodeError");
           input.value = "";
           new Notice(t("notices.invalidRecoveryCode"), 4000);
+          if (this.guard) {
+            await this.guard.recordRecoveryFailure();
+            if (this.isClosed || this.settled) return;
+            const lockedMessage = this.getCooldownMessage();
+            if (lockedMessage) {
+              errorEl.textContent = lockedMessage;
+            } else {
+              const counter = t("overlay.attemptsCounter", {
+                attempts: this.guard.getRecoveryFailedAttempts(),
+                max: this.guard.getRecoveryAttemptLimit(),
+              });
+              errorEl.textContent = `${t("modals.recoveryBypass.invalidCodeError")} (${counter})`;
+            }
+          } else {
+            errorEl.textContent = t("modals.recoveryBypass.invalidCodeError");
+          }
         }
       } finally {
         this.isSubmitting = false;

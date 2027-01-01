@@ -80,6 +80,23 @@ body .modal-container.sg-recovery-modal-container {
     z-index: 10001;
 }
 
+/* Keep Obsidian notices (errors, recovery results) visible above the lock screen and recovery modal */
+body.sg-locked .notice-container {
+    position: fixed;
+    z-index: 10002;
+}
+
+/* Once a custom background is decoded and applied, it fully covers the vault:
+   use a guaranteed-opaque base (even with translucent themes) and drop the
+   expensive full-screen backdrop blur so only one blur pass remains. */
+.sg-overlay-container.sg-has-custom-bg {
+    background:
+        linear-gradient(var(--background-primary, #0d0d0d), var(--background-primary, #0d0d0d)),
+        #0d0d0d;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
 .sg-background-layer {
     position: absolute;
     inset: 0;
