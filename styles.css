@@ -175,7 +175,8 @@ body .sg-overlay-container .sg-input-wrapper input.sg-input:focus,
 body .sg-overlay-container .sg-input-wrapper input.sg-input:focus-visible,
 body .sg-overlay-container .sg-input-wrapper input.sg-input:active {
     width: 100%;
-    padding: 12px 44px 12px 12px;
+    padding-block: 12px;
+    padding-inline: 12px 44px;
     box-sizing: border-box;
     border: none;
     border-radius: inherit;
@@ -215,7 +216,7 @@ body .modal-container .sg-modal-input-container button.sg-eye-toggle:active {
 body .sg-overlay-container .sg-input-wrapper button.sg-eye-toggle,
 body .modal-container .sg-modal-input-container button.sg-eye-toggle {
     position: absolute;
-    right: 6px;
+    inset-inline-end: 6px;
     top: 50%;
     transform: translateY(-50%);
     width: 24px;
@@ -257,7 +258,7 @@ body .modal-container .sg-modal-input-container button.sg-eye-toggle:hover {
     color: #e05555;
     font-size: var(--font-ui-small, 12px);
     margin-top: 4px;
-    text-align: left;
+    text-align: start;
 }
 
 .sg-counter {
@@ -294,8 +295,7 @@ body .modal-container .sg-modal-input-container button.sg-eye-toggle:hover {
 .sg-autocomplete-dropdown {
     position: absolute;
     top: 100%;
-    left: 0;
-    right: 0;
+    inset-inline: 0;
     background: var(--background-secondary);
     border: 1px solid var(--background-modifier-border);
     border-radius: var(--radius-s);
@@ -408,7 +408,8 @@ body .modal-container .sg-modal-input-container.sg-has-eye input[type="text"]:fo
 body .modal-container .sg-modal-input-container.sg-has-eye input[type="password"]:focus-visible,
 body .modal-container .sg-modal-input-container.sg-has-eye input[type="text"]:focus-visible {
     width: 100%;
-    padding: 10px 44px 10px 10px;
+    padding-block: 10px;
+    padding-inline: 10px 44px;
     box-sizing: border-box;
     border: none;
     border-radius: inherit;
@@ -444,7 +445,7 @@ body .modal-container .sg-modal-input-container.sg-has-eye input[type="text"]:fo
     font-size: var(--font-ui-small, 12px);
     margin-top: 4px;
     margin-bottom: 16px;
-    text-align: left;
+    text-align: start;
 }
 
 .sg-back-btn {
@@ -526,6 +527,7 @@ body .modal-container .sg-modal-input-container.sg-has-eye input[type="text"]:fo
 
 .sg-recovery-input {
     width: 100%;
+    direction: ltr;
     text-transform: uppercase;
     letter-spacing: 4px;
     text-align: center;
@@ -586,6 +588,8 @@ body .modal-container .sg-modal-input-container.sg-has-eye input[type="text"]:fo
 }
 
 .sg-display-code-el {
+    direction: ltr;
+    unicode-bidi: isolate;
     font-size: 2.4em;
     font-weight: bold;
     letter-spacing: 6px;
@@ -607,7 +611,7 @@ body .modal-container .sg-modal-input-container.sg-has-eye input[type="text"]:fo
 .sg-path-type-icon {
     display: inline-flex;
     align-items: center;
-    margin-right: 6px;
+    margin-inline-end: 6px;
     vertical-align: middle;
     color: var(--text-muted);
 }

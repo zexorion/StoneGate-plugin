@@ -6,7 +6,13 @@ import { AddPathModal, EditPathModal } from "../ui/modals/path-modals";
 import { RecoveryCodeDisplayModal } from "../ui/modals/recovery-modal";
 import { ImagePathSuggest } from "../ui/suggests/image-suggest";
 import { hasCorruptedCredential, hasValidCredential, isRootPath } from "../utils/paths";
-import { t } from "../i18n";
+import { applyDirection } from "../utils/dom";
+import {
+  LOCALE_DISPLAY_NAMES,
+  getAvailableLocales,
+  isRtlLocale,
+  t,
+} from "../i18n";
 
 interface DestructiveButton extends ButtonComponent {
   setDestructive?: () => this;
@@ -54,6 +60,7 @@ export class StoneGateSettingTab extends PluginSettingTab {
 
     const { containerEl } = this;
     containerEl.empty();
+    applyDirection(containerEl, isRtlLocale());
 
     this.renderCoreSection(containerEl);
     this.renderMasterPasswordSection(containerEl);
@@ -601,6 +608,27 @@ export class StoneGateSettingTab extends PluginSettingTab {
 
   private renderAppearanceSection(containerEl: HTMLElement): void {
     new Setting(containerEl).setName(t("settings.headings.appearance")).setHeading();
+
+    new Setting(containerEl)
+      .setName(t("settings.appearance.languageName"))
+      .setDesc(t("settings.appearance.languageDesc"))
+      .addDropdown((dropdown) => {
+        dropdown.addOption("auto", t("settings.appearance.languageAuto"));
+        for (const code of getAvailableLocales()) {
+          dropdown.addOption(code, LOCALE_DISPLAY_NAMES[code] ?? code.toUpperCase());
+        }
+        const current = this.plugin.settings.language || "auto";
+        dropdown.setValue(
+          current === "auto" || getAvailableLocales().includes(current) ? current : "auto"
+        );
+        dropdown.onChange((value) => {
+          void (async () => {
+            this.plugin.settings.language = value;
+            await this.plugin.saveSettings();
+            this.display();
+          })();
+        });
+      });
 
     new Setting(containerEl)
       .setName(t("settings.appearance.showTitleName"))

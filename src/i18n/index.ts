@@ -1,5 +1,6 @@
 import * as obsidian from "obsidian";
 import { en } from "./locales/en";
+import { ar } from "./locales/ar";
 
 export type TranslationKey = keyof typeof en;
 export type TranslationDictionary = Partial<Record<TranslationKey, string>>;
@@ -8,7 +9,15 @@ export type TranslationParams = Record<string, string | number>;
 // Register new locales here (keys should be lowercase BCP-47 tags, e.g. "ar", "de", "zh-tw").
 export const LOCALES: Record<string, TranslationDictionary> = {
   en,
+  ar,
 };
+
+export const LOCALE_DISPLAY_NAMES: Record<string, string> = {
+  en: "English",
+  ar: "العربية",
+};
+
+const RTL_LANGUAGE_CODES = new Set(["ar", "fa", "he", "ur", "ps", "sd", "yi"]);
 
 let localeOverride: string | null = null;
 
@@ -106,6 +115,12 @@ export function getActiveLocale(): string {
 
 export function getAvailableLocales(): string[] {
   return Object.keys(LOCALES);
+}
+
+export function isRtlLocale(locale?: string): boolean {
+  const active = normalizeLocaleTag(locale ?? getActiveLocale());
+  const base = active.split("-")[0];
+  return RTL_LANGUAGE_CODES.has(base);
 }
 
 export function interpolate(template: string, params?: TranslationParams): string {

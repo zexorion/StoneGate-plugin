@@ -47,7 +47,7 @@ export const en = {
   // Password validation
   "validation.passwordTooShort": "Password must be at least 4 characters.",
   "validation.passwordTooLong": "Password must be at most {{max}} characters.",
-  "validation.passwordInvalidChars": "Password must contain only printable ASCII characters (at least 4 characters).",
+  "validation.passwordInvalidChars": "Password cannot contain control characters.",
 
   // Settings headings
   "settings.headings.core": "Core",
@@ -115,6 +115,9 @@ export const en = {
   "settings.security.generateRecoveryCodeButton": "Generate Recovery Code",
 
   // Settings: Appearance
+  "settings.appearance.languageName": "Language",
+  "settings.appearance.languageDesc": "Choose the display language for StoneGate (Auto follows your Obsidian language setting)",
+  "settings.appearance.languageAuto": "Auto (Follow Obsidian)",
   "settings.appearance.showTitleName": "Show StoneGate Title",
   "settings.appearance.showTitleDesc": "Show the 'StoneGate' app name at the top of the lock screen",
   "settings.appearance.customTitleName": "Custom Lock Screen Title",

@@ -4,6 +4,9 @@ import { t } from "../i18n";
 export const MAX_PASSWORD_LENGTH = 256;
 
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
+// Reject ASCII C0 control chars (0x00-0x1F), DEL (0x7F), and C1 control chars (0x80-0x9F).
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHAR_PATTERN = /[\u0000-\u001F\u007F-\u009F]/;
 
 export function normalizeProtectedPath(rawPath: string): string {
   const trimmed = rawPath.trim().replace(/\\/g, "/");
@@ -88,18 +91,18 @@ export function escapeCssUrl(url: string): string {
 }
 
 export function validatePasswordInput(password: string): string | null {
-  if (!password || password.length < 4) {
+  if (!password) {
     return t("validation.passwordTooShort");
   }
-  if (password.length > MAX_PASSWORD_LENGTH) {
+  const canonical = password.normalize("NFC");
+  if (Array.from(canonical).length < 4) {
+    return t("validation.passwordTooShort");
+  }
+  if (canonical.length > MAX_PASSWORD_LENGTH) {
     return t("validation.passwordTooLong", { max: MAX_PASSWORD_LENGTH });
   }
-  // Printable ASCII only (0x20-0x7E) — rejects control characters; full UTF-8 comes in 2.4.0.
-  for (let i = 0; i < password.length; i++) {
-    const code = password.charCodeAt(i);
-    if (code < 0x20 || code > 0x7e) {
-      return t("validation.passwordInvalidChars");
-    }
+  if (CONTROL_CHAR_PATTERN.test(canonical)) {
+    return t("validation.passwordInvalidChars");
   }
   return null;
 }

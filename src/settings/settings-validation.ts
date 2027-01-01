@@ -127,5 +127,6 @@ export function validateAndNormalizeSettings(raw: unknown): StoneGateSettings {
       10,
       DEFAULT_SETTINGS.customBackgroundBlurPx
     ),
+    language: normalizeNonEmptyString(source.language)?.toLowerCase() ?? DEFAULT_SETTINGS.language,
   };
 }

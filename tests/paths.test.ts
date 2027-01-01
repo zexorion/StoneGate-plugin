@@ -131,16 +131,26 @@ describe("escapeCssUrl", () => {
 });
 
 describe("validatePasswordInput", () => {
-  it("accepts valid printable ASCII passwords", () => {
+  it("accepts valid printable ASCII and UTF-8 passwords (Arabic, accents, CJK, emoji)", () => {
     expect(validatePasswordInput("pass")).toBeNull();
     expect(validatePasswordInput("P@ss w0rd! #123")).toBeNull();
+    expect(validatePasswordInput("كلمةمرور")).toBeNull();
+    expect(validatePasswordInput("Über-Mot-éè!")).toBeNull();
+    expect(validatePasswordInput("パスワード123")).toBeNull();
+    expect(validatePasswordInput("🔐🔑🛡️✨")).toBeNull();
   });
 
-  it("rejects short, overly long, control-char, and non-ASCII passwords", () => {
+  it("rejects short, overly long, and control-character passwords", () => {
     expect(validatePasswordInput("abc")).not.toBeNull();
+    // 2 surrogate-pair emoji have UTF-16 length 4, but only 2 characters -> must be rejected as too short
+    expect(validatePasswordInput("🔐🔐")).not.toBeNull();
+    // Decomposed NFD "e\u0301ab" is visually 3 characters ("éab") -> rejected after NFC normalization
+    expect(validatePasswordInput("e\u0301ab")).not.toBeNull();
     expect(validatePasswordInput("a".repeat(257))).not.toBeNull();
     expect(validatePasswordInput("ab\x00cd")).not.toBeNull();
     expect(validatePasswordInput("ab\ncd")).not.toBeNull();
-    expect(validatePasswordInput("كلمةمرور")).not.toBeNull();
+    expect(validatePasswordInput("ab\tcd")).not.toBeNull();
+    expect(validatePasswordInput("ab\x7fcd")).not.toBeNull();
+    expect(validatePasswordInput("ab\u0085cd")).not.toBeNull();
   });
 });

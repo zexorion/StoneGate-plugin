@@ -44,4 +44,5 @@ export const DEFAULT_SETTINGS: StoneGateSettings = {
   unlockMenuDirectUnlock: false,
   customBackgroundUrl: "",
   customBackgroundBlurPx: 10,
+  language: "auto",
 };

@@ -28,3 +28,10 @@ export function schedulePrePaint(win: Window, cb: () => void): void {
     void Promise.resolve().then(cb);
   }
 }
+
+/** Applies explicit text direction ("rtl" | "ltr") to an element safely in both browser and unit-test environments. */
+export function applyDirection(el: HTMLElement | null | undefined, rtl: boolean): void {
+  if (el && typeof el.setAttribute === "function") {
+    el.setAttribute("dir", rtl ? "rtl" : "ltr");
+  }
+}

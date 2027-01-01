@@ -10,8 +10,14 @@ describe("validateAndNormalizeSettings", () => {
     expect(s.keepGhostPathsHiddenOnMasterUnlock).toBe(true);
     expect(s.unlockMenuDirectUnlock).toBe(false);
     expect(s.showFullTitleBar).toBe(false);
+    expect(s.language).toBe("auto");
     expect(s.protectedPaths).toHaveLength(1);
     expect(s.protectedPaths[0].path).toBe("/");
+  });
+
+  it("normalizes language setting values", () => {
+    expect(validateAndNormalizeSettings({ language: " AR " }).language).toBe("ar");
+    expect(validateAndNormalizeSettings({ language: "" }).language).toBe("auto");
   });
 
   it("restores a root '/' path if deleted from data.json", () => {

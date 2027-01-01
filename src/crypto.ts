@@ -31,9 +31,13 @@ function base64ToBytes(base64: string): Uint8Array {
 }
 
 export async function hashPassword(password: string, saltBytes: Uint8Array): Promise<string> {
+  // Normalize to Unicode NFC (canonical composition) so cross-OS sync (e.g. macOS/iOS NFD vs
+  // Windows/Linux NFC for accented/Arabic/Korean characters) always derives identical bytes.
+  // Printable ASCII strings are already in NFC, so existing ASCII hashes remain byte-for-byte identical.
+  const canonicalPassword = password.normalize("NFC");
   const keyMaterial = await window.crypto.subtle.importKey(
     "raw",
-    textEncoder.encode(password),
+    textEncoder.encode(canonicalPassword),
     { name: "PBKDF2" },
     false,
     ["deriveBits", "deriveKey"]

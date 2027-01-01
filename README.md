@@ -123,13 +123,13 @@ Configure these under **Settings → Hotkeys**:
 
 ## <img src="assets/bonefire.gif" width="40"> Translations & Localization
 
-StoneGate automatically follows your Obsidian language setting (falling back to English for any untranslated strings).
+StoneGate ships with **English (`en`)** and **Arabic (`ar`, with full RTL support)** and automatically follows your Obsidian language setting (or lets you pick a language explicitly under **Settings → StoneGate → Appearance → Language**). Any untranslated keys fall back to English.
 
 Community translations are welcome via Pull Requests! To add a new language:
 
-1. Copy [`src/i18n/locales/en.ts`](src/i18n/locales/en.ts) to `src/i18n/locales/<locale>.ts` (using a lowercase BCP-47 code such as `ar.ts`, `de.ts`, `fr.ts`, or `zh-tw.ts`).
+1. Copy [`src/i18n/locales/en.ts`](src/i18n/locales/en.ts) to `src/i18n/locales/<locale>.ts` (using a lowercase BCP-47 code such as `de.ts`, `fr.ts`, or `zh-tw.ts`).
 2. Type the exported object with `TranslationDictionary` (partial translations are supported — any omitted key falls back to English) and translate the string values while keeping `{{placeholder}}` tokens intact.
-3. Register the locale in [`src/i18n/index.ts`](src/i18n/index.ts) inside the `LOCALES` map.
+3. Register the locale in [`src/i18n/index.ts`](src/i18n/index.ts) inside `LOCALES` and `LOCALE_DISPLAY_NAMES`.
 4. Run `npm test && npm run build` to verify types, tests, and the bundle before opening your PR.
 
 ## <img src="assets/bonefire.gif" width="40"> License

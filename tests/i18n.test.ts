@@ -5,6 +5,7 @@ import {
   getActiveLocale,
   getAvailableLocales,
   interpolate,
+  isRtlLocale,
   resolveLocale,
   setLocaleOverride,
   t,
@@ -13,6 +14,7 @@ import {
   type TranslationKey,
 } from "../src/i18n";
 import { en } from "../src/i18n/locales/en";
+import { ar } from "../src/i18n/locales/ar";
 import { validatePasswordInput } from "../src/utils/paths";
 
 describe("i18n core", () => {
@@ -130,5 +132,40 @@ describe("i18n core", () => {
     expect(validatePasswordInput("12")).toBe("TOO_SHORT_CUSTOM");
     // Untranslated key still falls back to English
     expect(t("common.cancel")).toBe("Cancel");
+  });
+
+  it("ships complete Arabic (ar) catalog with 100% key and placeholder parity against en", () => {
+    expect(getAvailableLocales()).toContain("ar");
+
+    const enKeys = Object.keys(en).sort() as TranslationKey[];
+    const arKeys = Object.keys(ar).sort() as TranslationKey[];
+    expect(arKeys).toEqual(enKeys);
+
+    const extractPlaceholders = (s: string) =>
+      Array.from(s.matchAll(/\{\{(\w+)\}\}/g), (m) => m[1]).sort();
+
+    for (const key of enKeys) {
+      expect(typeof ar[key]).toBe("string");
+      expect(ar[key].trim().length).toBeGreaterThan(0);
+      expect(extractPlaceholders(ar[key])).toEqual(extractPlaceholders(en[key]));
+    }
+  });
+
+  it("detects RTL locales accurately and updates when locale override switches to Arabic", () => {
+    expect(isRtlLocale("ar")).toBe(true);
+    expect(isRtlLocale("ar-EG")).toBe(true);
+    expect(isRtlLocale("he")).toBe(true);
+    expect(isRtlLocale("fa")).toBe(true);
+    expect(isRtlLocale("en")).toBe(false);
+    expect(isRtlLocale("fr")).toBe(false);
+
+    setLocaleOverride("ar");
+    expect(getActiveLocale()).toBe("ar");
+    expect(isRtlLocale()).toBe(true);
+    expect(t("overlay.unlockButton")).toBe(ar["overlay.unlockButton"]);
+
+    setLocaleOverride("en");
+    expect(isRtlLocale()).toBe(false);
+    expect(t("overlay.unlockButton")).toBe(en["overlay.unlockButton"]);
   });
 });

@@ -4,8 +4,8 @@ import { ProtectedPath } from "../../types";
 import { PasswordModal, ConfirmPasswordModal } from "./password-modal";
 import { createPathFormFields, PathEntry, rankVaultPathMatches } from "./path-form";
 import { hasCorruptedCredential, isRootPath, normalizeProtectedPath } from "../../utils/paths";
-import { resolveOwnerDocument } from "../../utils/dom";
-import { t } from "../../i18n";
+import { applyDirection, resolveOwnerDocument } from "../../utils/dom";
+import { isRtlLocale, t } from "../../i18n";
 
 let pathIdCounter = 0;
 
@@ -30,6 +30,7 @@ export class AddPathModal extends Modal {
     this.doc = resolveOwnerDocument();
     const { contentEl } = this;
     contentEl.empty();
+    applyDirection(contentEl, isRtlLocale());
     contentEl.createEl("h2", { text: t("modals.path.addTitle") });
 
     // Path Input with Autocomplete
@@ -281,6 +282,7 @@ export class EditPathModal extends Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.empty();
+    applyDirection(contentEl, isRtlLocale());
     contentEl.createEl("h2", { text: t("modals.path.editTitle") });
 
     const initialPath = this.getLivePath() ?? this.pathObj;

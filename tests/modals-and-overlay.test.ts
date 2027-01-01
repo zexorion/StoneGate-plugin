@@ -6,6 +6,7 @@ import { validateAndNormalizeSettings } from "../src/settings/settings-validatio
 import { ConfirmPasswordModal, PasswordModal } from "../src/ui/modals/password-modal";
 import { EditPathModal } from "../src/ui/modals/path-modals";
 import { RecoveryBypassModal } from "../src/ui/modals/recovery-modal";
+import { setLocaleOverride } from "../src/i18n";
 import type StoneGatePlugin from "../src/main";
 
 // Minimal fake DOM element supporting Obsidian's helper methods used by modals & overlay.
@@ -19,6 +20,7 @@ class FakeEl {
   children: FakeEl[] = [];
   parentNode: FakeEl | null = null;
   style: Record<string, string> = {};
+  attrs: Record<string, string> = {};
   classes = new Set<string>();
   listeners: Record<string, Array<(e: unknown) => void>> = {};
   offsetWidth = 0;
@@ -53,6 +55,12 @@ class FakeEl {
   }
   setCssStyles(styles: Record<string, string>) {
     Object.assign(this.style, styles);
+  }
+  setAttribute(name: string, value: string) {
+    this.attrs[name] = value;
+  }
+  getAttribute(name: string) {
+    return this.attrs[name] ?? null;
   }
   setText(t: string) {
     this.textContent = t;
@@ -687,5 +695,122 @@ describe("Modal double-callback fixes & LockOverlay race/fail-closed fixes", () 
     expect(saved.showInUnlockMenu).toBe(true);
     expect(saved.passwordHint).toBe("My new hint");
     expect(saved.showHint).toBe(true);
+  });
+
+  it("LockOverlay applies RTL direction and Arabic labels when Arabic locale is active", () => {
+    const app = {
+      workspace: { layoutReady: true, onLayoutReady: () => {} },
+      keymap: { pushScope: () => {}, popScope: () => {} },
+    } as unknown as App;
+    const settings = validateAndNormalizeSettings({
+      enabled: true,
+      passwordHash: "bWFzdGVyLWhhc2g=",
+      passwordSalt: "bWFzdGVyLXNhbHQ=",
+    });
+
+    try {
+      setLocaleOverride("ar");
+      const overlay = new LockOverlay(app, settings, async () => {});
+      overlay.show(settings.protectedPaths[0], null, () => {});
+
+      const container = body.children[0];
+      expect(container.getAttribute("dir")).toBe("rtl");
+      expect(container.querySelector(".sg-title")?.textContent).toBe("الخزنة");
+      expect(container.querySelector(".sg-submit-btn")?.textContent).toBe("فتح");
+
+      setLocaleOverride("en");
+      overlay.updateSettings(settings);
+      expect(container.getAttribute("dir")).toBe("ltr");
+      overlay.dispose();
+    } finally {
+      setLocaleOverride(null);
+    }
+  });
+
+  it("sets, confirms, and unlocks a UTF-8 password (Arabic + NFD/NFC cross-OS) end-to-end across PasswordModal, ConfirmPasswordModal, and LockOverlay", async () => {
+    const app = {
+      workspace: { layoutReady: true, onLayoutReady: () => {} },
+      keymap: { pushScope: () => {}, popScope: () => {} },
+    } as unknown as App;
+
+    // 1. Set Arabic + accented NFC password via PasswordModal
+    let savedHash: string | undefined;
+    let savedSalt: string | undefined;
+    const setModal = new PasswordModal(
+      app,
+      {} as StoneGatePlugin,
+      undefined,
+      undefined,
+      "Master Password",
+      (ok, hash, salt) => {
+        if (ok) {
+          savedHash = hash;
+          savedSalt = salt;
+        }
+      }
+    );
+    setModal.contentEl = new FakeEl("div") as unknown as HTMLElement;
+    setModal.open();
+    const setContent = setModal.contentEl as unknown as FakeEl;
+    const setInputs = setContent.findAll("input");
+    const setSaveBtn = setContent.findAll("button").slice(-1)[0];
+
+    const nfcPassword = "\u0643\u0644\u0645\u0629-\u0623\u0645\u0627\u0646-caf\u00e9";
+    const nfdEquivalent = "\u0643\u0644\u0645\u0629-\u0627\u0654\u0645\u0627\u0646-cafe\u0301";
+    expect(nfcPassword).not.toBe(nfdEquivalent);
+
+    setInputs[0].value = nfcPassword;
+    setInputs[1].value = nfcPassword;
+    setSaveBtn.dispatch("click");
+
+    await vi.waitFor(() => {
+      expect(savedHash).toBeTruthy();
+      expect(savedSalt).toBeTruthy();
+    });
+
+    // 2. Confirm password via ConfirmPasswordModal using the NFD-encoded equivalent (macOS/iOS input)
+    let confirmed = false;
+    const confirmModal = new ConfirmPasswordModal(
+      app,
+      { settings: {} } as StoneGatePlugin,
+      savedHash,
+      savedSalt,
+      "Master Password",
+      (ok) => {
+        confirmed = ok;
+      }
+    );
+    confirmModal.contentEl = new FakeEl("div") as unknown as HTMLElement;
+    confirmModal.open();
+    const confirmContent = confirmModal.contentEl as unknown as FakeEl;
+    confirmContent.findAll("input")[0].value = nfdEquivalent;
+    confirmContent.findAll("button").slice(-1)[0].dispatch("click");
+
+    await vi.waitFor(() => {
+      expect(confirmed).toBe(true);
+    });
+
+    // 3. Unlock LockOverlay using the Arabic/UTF-8 password
+    const settings = validateAndNormalizeSettings({
+      enabled: true,
+      passwordHash: savedHash,
+      passwordSalt: savedSalt,
+    });
+    const overlay = new LockOverlay(app, settings, async () => {});
+    const onUnlock = vi.fn();
+    overlay.show(settings.protectedPaths[0], null, onUnlock);
+
+    const container = body.children[0];
+    const overlayInput = container.findAll("input")[0];
+    const submitBtn = container.querySelector(".sg-submit-btn")!;
+
+    overlayInput.value = nfdEquivalent;
+    submitBtn.dispatch("click");
+
+    await vi.waitFor(() => {
+      expect(onUnlock).toHaveBeenCalledWith(true);
+    });
+    expect(overlay.isVisible()).toBe(false);
+    overlay.dispose();
   });
 });

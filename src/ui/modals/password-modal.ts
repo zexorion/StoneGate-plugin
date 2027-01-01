@@ -7,7 +7,8 @@ import {
   normalizeNonEmptyString,
   validatePasswordInput,
 } from "../../utils/paths";
-import { t } from "../../i18n";
+import { applyDirection } from "../../utils/dom";
+import { isRtlLocale, t } from "../../i18n";
 
 export function createInputWithEye(container: HTMLElement, placeholder: string): HTMLInputElement {
   const wrapper = container.createDiv("sg-modal-input-container sg-has-eye");
@@ -61,6 +62,7 @@ export class PasswordModal extends Modal {
 
     const { contentEl } = this;
     contentEl.empty();
+    applyDirection(contentEl, isRtlLocale());
 
     const hasExisting = Boolean(this.targetHash || this.targetSalt);
     contentEl.createEl("h2", {
@@ -103,7 +105,7 @@ export class PasswordModal extends Modal {
         return;
       }
 
-      if (p1 !== p2) {
+      if (p1.normalize("NFC") !== p2.normalize("NFC")) {
         errorEl.textContent = t("modals.password.mismatchError");
         return;
       }
@@ -212,6 +214,7 @@ export class ConfirmPasswordModal extends Modal {
 
     const { contentEl } = this;
     contentEl.empty();
+    applyDirection(contentEl, isRtlLocale());
     contentEl.createEl("h2", { text: t("modals.confirmPassword.title", { target: this.targetName }) });
     contentEl.createEl("p", { text: t("modals.confirmPassword.description") });
 

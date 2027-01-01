@@ -2,7 +2,8 @@ import { App, Modal, Notice } from "obsidian";
 import { LockScreenSettings } from "../../types";
 import { verifyPassword } from "../../crypto";
 import { hasValidCredential } from "../../utils/paths";
-import { t } from "../../i18n";
+import { applyDirection } from "../../utils/dom";
+import { isRtlLocale, t } from "../../i18n";
 
 export class RecoveryCodeDisplayModal extends Modal {
   private code: string;
@@ -15,6 +16,7 @@ export class RecoveryCodeDisplayModal extends Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.empty();
+    applyDirection(contentEl, isRtlLocale());
     
     contentEl.createEl("h2", { text: t("modals.recoveryDisplay.title"), cls: "sg-modal-title" });
     
@@ -118,6 +120,7 @@ export class RecoveryBypassModal extends Modal {
 
     const { contentEl } = this;
     contentEl.empty();
+    applyDirection(contentEl, isRtlLocale());
 
     contentEl.createEl("h2", { text: t("modals.recoveryBypass.title") });
 

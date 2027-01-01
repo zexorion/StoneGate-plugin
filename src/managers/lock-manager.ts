@@ -299,6 +299,14 @@ export class LockManager {
           existingTarget.label = entry.label;
         }
 
+        // Preserve the stricter (shorter positive) idle timeout on collision.
+        if (entry.timeoutMinutes > 0) {
+          existingTarget.timeoutMinutes =
+            existingTarget.timeoutMinutes > 0
+              ? Math.min(existingTarget.timeoutMinutes, entry.timeoutMinutes)
+              : entry.timeoutMinutes;
+        }
+
         removedIds.add(entry.id);
         collisionLockIds.add(entry.id);
         collisionLockIds.add(existingTarget.id);

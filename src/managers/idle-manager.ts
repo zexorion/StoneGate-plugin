@@ -93,6 +93,7 @@ export class IdleManager {
 
     if (this.blurTimerId !== null) {
       this.win.clearTimeout(this.blurTimerId);
+      this.blurTimerId = null;
     }
 
     const gracePeriod = this.settings.blurGracePeriodSeconds ?? 3;

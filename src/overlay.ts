@@ -4,8 +4,8 @@ import { verifyPassword } from "./crypto";
 import { RecoveryAttemptGuard, RecoveryBypassModal } from "./ui/modals/recovery-modal";
 import { BackgroundManager } from "./ui/background-manager";
 import { hasValidCredential, isRootPath, resolveEffectiveCredential } from "./utils/paths";
-import { isMacPlatform, resolveOwnerDocument, resolveOwnerWindow } from "./utils/dom";
-import { t } from "./i18n";
+import { applyDirection, isMacPlatform, resolveOwnerDocument, resolveOwnerWindow } from "./utils/dom";
+import { isRtlLocale, t } from "./i18n";
 
 type UnlockCallback = (success: boolean) => void;
 
@@ -90,12 +90,32 @@ export class LockOverlay implements RecoveryAttemptGuard {
     this.doc = resolveOwnerDocument();
     this.win = resolveOwnerWindow(this.doc);
     this.createOverlay();
-    // Warm the background immediately so it is decoded before the first lock.
-    this.applyBackground();
+    // Only warm the background eagerly when StoneGate is enabled and locking at startup/lockout;
+    // otherwise defer warming to idle time so disabled plugins never fetch/rasterize on startup.
+    if (this.settings.enabled) {
+      if (this.settings.lockOnStartup || this.isLockedOut()) {
+        this.applyBackground();
+      } else {
+        const winWithIdle = this.win as Window & {
+          requestIdleCallback?: (cb: () => void) => number;
+        };
+        const warmWhenIdle = () => {
+          if (!this.disposed && this.settings.enabled) {
+            this.applyBackground();
+          }
+        };
+        if (typeof winWithIdle.requestIdleCallback === "function") {
+          winWithIdle.requestIdleCallback(warmWhenIdle);
+        } else {
+          this.win.setTimeout(warmWhenIdle, 1500);
+        }
+      }
+    }
   }
 
   updateSettings(settings: LockScreenSettings) {
     this.settings = settings;
+    applyDirection(this.containerEl, isRtlLocale());
     this.applyBackground();
     this.syncTitleBarClass();
   }
@@ -120,6 +140,7 @@ export class LockOverlay implements RecoveryAttemptGuard {
     this.containerEl = this.doc.body.createDiv({
       cls: "sg-overlay-container sg-overlay-hidden",
     });
+    applyDirection(this.containerEl, isRtlLocale());
 
     this.bgLayerEl = this.containerEl.createDiv("sg-background-layer");
     this.background = new BackgroundManager(this.app, this.doc, this.win, this.containerEl, this.bgLayerEl);
@@ -366,6 +387,7 @@ export class LockOverlay implements RecoveryAttemptGuard {
     this.containerEl.removeClass("sg-overlay-hidden");
     this.containerEl.removeClass("sg-overlay-fade-out");
     this.containerEl.addClass("sg-overlay-fade-in");
+    applyDirection(this.containerEl, isRtlLocale());
     this.doc.body.addClass("sg-locked");
     this.syncTitleBarClass();
 

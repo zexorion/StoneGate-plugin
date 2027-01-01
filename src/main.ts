@@ -13,7 +13,7 @@ import {
   normalizeProtectedPath,
 } from "./utils/paths";
 import { resolveOwnerDocument, resolveOwnerWindow } from "./utils/dom";
-import { t } from "./i18n";
+import { setLocaleOverride, t } from "./i18n";
 
 const DEFAULT_SAVE_DEBOUNCE_MS = 300;
 
@@ -207,12 +207,19 @@ export default class StoneGatePlugin extends Plugin {
       this.ownerDoc.removeEventListener("visibilitychange", this.boundVisibilityFlush);
     }
     void this.flushPendingSave();
+    setLocaleOverride(null);
     this.overlay?.dispose();
     this.lockManager?.dispose();
   }
 
+  private syncLocaleFromSettings() {
+    const lang = this.settings.language;
+    setLocaleOverride(!lang || lang === "auto" ? null : lang);
+  }
+
   async loadSettings() {
     this.settings = validateAndNormalizeSettings(await this.loadData());
+    this.syncLocaleFromSettings();
   }
 
   private cancelPendingSaveTimer() {
@@ -225,6 +232,7 @@ export default class StoneGatePlugin extends Plugin {
 
   private applyNormalizedSettingsAndNotify() {
     Object.assign(this.settings, validateAndNormalizeSettings(this.settings));
+    this.syncLocaleFromSettings();
     this.overlay?.updateSettings(this.settings);
     this.lockManager?.updateSettings(this.settings);
   }

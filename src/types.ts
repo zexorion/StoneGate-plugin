@@ -41,9 +41,12 @@ export interface StoneGateSettings {
   unlockMenuDirectUnlock: boolean;
   customBackgroundUrl: string;
   customBackgroundBlurPx: number;
+  language: string;
 }
 
 export type LockScreenSettings = Pick<StoneGateSettings,
+  | "enabled"
+  | "lockOnStartup"
   | "customBackgroundUrl"
   | "customBackgroundBlurPx"
   | "showStoneGateTitle"

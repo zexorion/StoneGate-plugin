@@ -82,7 +82,8 @@ var DEFAULT_SETTINGS = {
   keepGhostPathsHiddenOnMasterUnlock: true,
   unlockMenuDirectUnlock: false,
   customBackgroundUrl: "",
-  customBackgroundBlurPx: 10
+  customBackgroundBlurPx: 10,
+  language: "auto"
 };
 
 // src/utils/dom.ts
@@ -106,6 +107,11 @@ function schedulePrePaint(win, cb) {
     win.requestAnimationFrame(() => cb());
   } else {
     void Promise.resolve().then(cb);
+  }
+}
+function applyDirection(el, rtl) {
+  if (el && typeof el.setAttribute === "function") {
+    el.setAttribute("dir", rtl ? "rtl" : "ltr");
   }
 }
 
@@ -173,6 +179,7 @@ var IdleManager = class {
       return;
     if (this.blurTimerId !== null) {
       this.win.clearTimeout(this.blurTimerId);
+      this.blurTimerId = null;
     }
     const gracePeriod = (_a = this.settings.blurGracePeriodSeconds) != null ? _a : 3;
     if (gracePeriod <= 0) {
@@ -270,7 +277,7 @@ var en = {
   // Password validation
   "validation.passwordTooShort": "Password must be at least 4 characters.",
   "validation.passwordTooLong": "Password must be at most {{max}} characters.",
-  "validation.passwordInvalidChars": "Password must contain only printable ASCII characters (at least 4 characters).",
+  "validation.passwordInvalidChars": "Password cannot contain control characters.",
   // Settings headings
   "settings.headings.core": "Core",
   "settings.headings.masterPassword": "Master Password",
@@ -330,6 +337,9 @@ var en = {
   "settings.security.removeRecoveryCodeButton": "Remove Recovery Code",
   "settings.security.generateRecoveryCodeButton": "Generate Recovery Code",
   // Settings: Appearance
+  "settings.appearance.languageName": "Language",
+  "settings.appearance.languageDesc": "Choose the display language for StoneGate (Auto follows your Obsidian language setting)",
+  "settings.appearance.languageAuto": "Auto (Follow Obsidian)",
   "settings.appearance.showTitleName": "Show StoneGate Title",
   "settings.appearance.showTitleDesc": "Show the 'StoneGate' app name at the top of the lock screen",
   "settings.appearance.customTitleName": "Custom Lock Screen Title",
@@ -402,10 +412,196 @@ var en = {
   "modals.unlockPath.placeholder": "Search for a locked path to unlock..."
 };
 
+// src/i18n/locales/ar.ts
+var ar = {
+  // Common labels & buttons
+  "common.vault": "\u0627\u0644\u062E\u0632\u0646\u0629",
+  "common.save": "\u062D\u0641\u0638",
+  "common.cancel": "\u0625\u0644\u063A\u0627\u0621",
+  "common.confirm": "\u062A\u0623\u0643\u064A\u062F",
+  "common.add": "\u0625\u0636\u0627\u0641\u0629",
+  "common.edit": "\u062A\u0639\u062F\u064A\u0644",
+  "common.remove": "\u062D\u0630\u0641",
+  "common.setPassword": "\u062A\u0639\u064A\u064A\u0646 \u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631",
+  "common.changePassword": "\u062A\u063A\u064A\u064A\u0631 \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631",
+  "common.hintPlaceholder": "\u062A\u0644\u0645\u064A\u062D \u0623\u0648 \u0631\u0633\u0627\u0644\u0629 \u0645\u062E\u0635\u0635\u0629...",
+  // Target names used in password modal titles
+  "targets.masterPassword": "\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0627\u0644\u0631\u0626\u064A\u0633\u064A\u0629",
+  "targets.pathPassword": "\u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u0627\u0644\u0645\u0633\u0627\u0631",
+  "targets.unlockMenu": "\u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0641\u062A\u062D",
+  "targets.unlockMenuPassword": "\u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0641\u062A\u062D",
+  // Command palette commands
+  "commands.lockVault": "\u0642\u0641\u0644 \u0627\u0644\u062E\u0632\u0646\u0629 \u0627\u0644\u0622\u0646",
+  "commands.lockCurrentFolder": "\u0642\u0641\u0644 \u0627\u0644\u0645\u062C\u0644\u062F \u0627\u0644\u062D\u0627\u0644\u064A",
+  "commands.unlockPath": "\u0641\u062A\u062D \u0645\u0633\u0627\u0631 \u0645\u062E\u0641\u064A \u0623\u0648 \u0645\u0642\u0641\u0648\u0644",
+  // Notices
+  "notices.intruderAlert": "\u{1F6A8} \u062A\u0646\u0628\u064A\u0647 \u0623\u0645\u0646\u064A: \u062A\u0645 \u0631\u0635\u062F {{count}} \u0645\u062D\u0627\u0648\u0644\u0629 \u0641\u062A\u062D \u0641\u0627\u0634\u0644\u0629.",
+  "notices.unlockedWithRecoveryCode": "\u{1F513} \u062A\u0645 \u0627\u0644\u0641\u062A\u062D \u0628\u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0631\u062F\u0627\u062F (\u0627\u0644\u0645\u0641\u062A\u0627\u062D \u0627\u0644\u0634\u0627\u0645\u0644).",
+  "notices.noRecoveryCodeConfigured": "\u0644\u0645 \u064A\u062A\u0645 \u0625\u0639\u062F\u0627\u062F \u0631\u0645\u0632 \u0627\u0633\u062A\u0631\u062F\u0627\u062F. \u064A\u0645\u0643\u0646\u0643 \u0625\u0646\u0634\u0627\u0624\u0647 \u0645\u0646 \u0625\u0639\u062F\u0627\u062F\u0627\u062A StoneGate.",
+  "notices.lockoutBypassedWithRecoveryCode": "\u{1F513} \u062A\u0645 \u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u062D\u0638\u0631 \u0627\u0644\u0645\u0624\u0642\u062A \u0628\u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0631\u062F\u0627\u062F.",
+  "notices.unlockMenuPasswordCorrupted": "\u0628\u064A\u0627\u0646\u0627\u062A \u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0641\u062A\u062D \u062A\u0627\u0644\u0641\u0629. \u064A\u0631\u062C\u0649 \u0625\u0639\u0627\u062F\u0629 \u062A\u0639\u064A\u064A\u0646\u0647\u0627 \u0645\u0646 \u0625\u0639\u062F\u0627\u062F\u0627\u062A StoneGate.",
+  "notices.masterPasswordCorrupted": "\u0628\u064A\u0627\u0646\u0627\u062A \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0627\u0644\u0631\u0626\u064A\u0633\u064A\u0629 \u062A\u0627\u0644\u0641\u0629. \u064A\u0631\u062C\u0649 \u0625\u0635\u0644\u0627\u062D\u0647\u0627 \u0623\u0648 \u0625\u0639\u0627\u062F\u0629 \u062A\u0639\u064A\u064A\u0646\u0647\u0627 \u0641\u064A data.json.",
+  "notices.recoveryCodeRemoved": "\u062A\u0645 \u062D\u0630\u0641 \u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0631\u062F\u0627\u062F \u0628\u0646\u062C\u0627\u062D.",
+  "notices.recoveryCodeCopied": "\u062A\u0645 \u0646\u0633\u062E \u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0631\u062F\u0627\u062F \u0625\u0644\u0649 \u0627\u0644\u062D\u0627\u0641\u0638\u0629!",
+  "notices.recoveryCodeCopyFailed": "\u062A\u0639\u0630\u0631 \u0627\u0644\u0646\u0633\u062E \u062A\u0644\u0642\u0627\u0626\u064A\u064B\u0627. \u064A\u0631\u062C\u0649 \u062A\u062D\u062F\u064A\u062F \u0627\u0644\u0631\u0645\u0632 \u0648\u0646\u0633\u062E\u0647 \u064A\u062F\u0648\u064A\u064B\u0627.",
+  "notices.invalidRecoveryCode": "\u274C \u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0631\u062F\u0627\u062F \u063A\u064A\u0631 \u0635\u062D\u064A\u062D.",
+  "notices.pathUnlocked": '\u062A\u0645 \u0641\u062A\u062D "{{name}}".',
+  // Lock screen overlay
+  "overlay.passwordPlaceholder": "\u0623\u062F\u062E\u0644 \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631",
+  "overlay.unlockButton": "\u0641\u062A\u062D",
+  "overlay.useRecoveryCode": "\u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0631\u062F\u0627\u062F",
+  "overlay.corruptedPasswordError": "\u0628\u064A\u0627\u0646\u0627\u062A \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0627\u0644\u0645\u062D\u0641\u0648\u0638\u0629 \u062A\u0627\u0644\u0641\u0629. \u0627\u0633\u062A\u062E\u062F\u0645 \u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0631\u062F\u0627\u062F \u0623\u0648 \u0623\u0635\u0644\u062D \u0645\u0644\u0641 data.json.",
+  "overlay.incorrectPassword": "\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u063A\u064A\u0631 \u0635\u062D\u064A\u062D\u0629",
+  "overlay.lockedOutForSeconds": "\u062A\u0645 \u0627\u0644\u0642\u0641\u0644 \u0627\u0644\u0645\u0624\u0642\u062A \u0644\u0645\u062F\u0629 {{seconds}} \u062B\u0627\u0646\u064A\u0629",
+  "overlay.attemptsCounter": "{{attempts}} / {{max}} \u0645\u062D\u0627\u0648\u0644\u0627\u062A",
+  // Password validation
+  "validation.passwordTooShort": "\u064A\u062C\u0628 \u0623\u0646 \u062A\u062A\u0643\u0648\u0646 \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0645\u0646 4 \u0623\u062D\u0631\u0641 \u0639\u0644\u0649 \u0627\u0644\u0623\u0642\u0644.",
+  "validation.passwordTooLong": "\u064A\u062C\u0628 \u0623\u0644\u0627 \u062A\u062A\u062C\u0627\u0648\u0632 \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 {{max}} \u062D\u0631\u0641\u064B\u0627.",
+  "validation.passwordInvalidChars": "\u0644\u0627 \u064A\u0645\u0643\u0646 \u0623\u0646 \u062A\u062D\u062A\u0648\u064A \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0639\u0644\u0649 \u0623\u062D\u0631\u0641 \u062A\u062D\u0643\u0645 \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629.",
+  // Settings headings
+  "settings.headings.core": "\u0627\u0644\u0623\u0633\u0627\u0633\u064A\u0627\u062A",
+  "settings.headings.masterPassword": "\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0627\u0644\u0631\u0626\u064A\u0633\u064A\u0629",
+  "settings.headings.protectedPaths": "\u0627\u0644\u0645\u0633\u0627\u0631\u0627\u062A \u0627\u0644\u0645\u062D\u0645\u064A\u0629",
+  "settings.headings.behavior": "\u0627\u0644\u0633\u0644\u0648\u0643",
+  "settings.headings.ghostModeAndCommands": "\u0648\u0636\u0639 \u0627\u0644\u0634\u0628\u062D \u0648\u0627\u0644\u0623\u0648\u0627\u0645\u0631",
+  "settings.headings.security": "\u0627\u0644\u0623\u0645\u0627\u0646",
+  "settings.headings.appearance": "\u0627\u0644\u0645\u0638\u0647\u0631",
+  // Settings: Core
+  "settings.core.enableName": "\u062A\u0641\u0639\u064A\u0644 StoneGate",
+  "settings.core.enableDesc": "\u062A\u0634\u063A\u064A\u0644 \u0627\u0644\u062D\u0645\u0627\u064A\u0629 \u0628\u0634\u0627\u0634\u0629 \u0627\u0644\u0642\u0641\u0644",
+  // Settings: Master Password
+  "settings.masterPassword.passwordName": "\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631",
+  "settings.masterPassword.passwordDesc": "\u062A\u064F\u0633\u062A\u062E\u062F\u0645 \u0644\u0641\u062A\u062D \u0627\u0644\u062E\u0632\u0646\u0629 \u0648\u0627\u0644\u0645\u062C\u0644\u062F\u0627\u062A \u0627\u0644\u0645\u062D\u0645\u064A\u0629",
+  "settings.masterPassword.passwordCorruptedDesc": "\u062A\u062D\u0630\u064A\u0631: \u0628\u064A\u0627\u0646\u0627\u062A \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0627\u0644\u0631\u0626\u064A\u0633\u064A\u0629 \u0627\u0644\u0645\u062D\u0641\u0648\u0638\u0629 \u063A\u064A\u0631 \u0645\u0643\u062A\u0645\u0644\u0629. \u0627\u0633\u062A\u062E\u062F\u0645 \u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0631\u062F\u0627\u062F \u0623\u0648 \u0623\u0635\u0644\u062D \u0645\u0644\u0641 data.json.",
+  "settings.masterPassword.hintName": "\u062A\u0644\u0645\u064A\u062D \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0627\u0644\u0631\u0626\u064A\u0633\u064A\u0629",
+  "settings.masterPassword.hintDesc": "\u062A\u0644\u0645\u064A\u062D \u0627\u062E\u062A\u064A\u0627\u0631\u064A \u064A\u0638\u0647\u0631 \u0639\u0644\u0649 \u0634\u0627\u0634\u0629 \u0627\u0644\u0642\u0641\u0644 \u0644\u0644\u0645\u0633\u0627\u0631\u0627\u062A \u0627\u0644\u062A\u064A \u062A\u0633\u062A\u062E\u062F\u0645 \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0627\u0644\u0631\u0626\u064A\u0633\u064A\u0629",
+  "settings.masterPassword.showHintName": "\u0625\u0638\u0647\u0627\u0631 \u062A\u0644\u0645\u064A\u062D \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0627\u0644\u0631\u0626\u064A\u0633\u064A\u0629",
+  "settings.masterPassword.showHintDesc": "\u0639\u0631\u0636 \u062A\u0644\u0645\u064A\u062D \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0627\u0644\u0631\u0626\u064A\u0633\u064A\u0629 \u0639\u0644\u0649 \u0634\u0627\u0634\u0629 \u0627\u0644\u0642\u0641\u0644",
+  // Settings: Protected Paths
+  "settings.protectedPaths.addName": "\u0625\u0636\u0627\u0641\u0629 \u0645\u0633\u0627\u0631 \u0645\u062D\u0645\u064A",
+  "settings.protectedPaths.addDesc": "\u0627\u062E\u062A\u0631 \u0645\u062C\u0644\u062F\u064B\u0627 \u0623\u0648 \u0645\u0644\u0641\u064B\u0627 \u0623\u0648 \u0627\u0644\u062E\u0632\u0646\u0629 \u0628\u0627\u0644\u0643\u0627\u0645\u0644 \u0644\u062D\u0645\u0627\u064A\u062A\u0647\u0627.",
+  "settings.protectedPaths.addButton": "\u0625\u0636\u0627\u0641\u0629 \u0645\u0633\u0627\u0631",
+  "settings.protectedPaths.neverAutoLock": "\u0628\u062F\u0648\u0646 \u0642\u0641\u0644 \u062A\u0644\u0642\u0627\u0626\u064A \u0639\u0646\u062F \u0627\u0644\u062E\u0645\u0648\u0644",
+  "settings.protectedPaths.timeoutMinutes": "\u0642\u0641\u0644 \u0628\u0639\u062F {{minutes}} \u062F\u0642\u064A\u0642\u0629",
+  "settings.protectedPaths.hasOwnPasswordBadge": "\u{1F511} \u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u062E\u0627\u0635\u0629",
+  "settings.protectedPaths.ghostModeBadge": "\u{1F47B} \u0648\u0636\u0639 \u0627\u0644\u0634\u0628\u062D",
+  // Settings: Behavior
+  "settings.behavior.lockOnStartupName": "\u0627\u0644\u0642\u0641\u0644 \u0639\u0646\u062F \u0628\u062F\u0621 \u0627\u0644\u062A\u0634\u063A\u064A\u0644",
+  "settings.behavior.lockOnStartupDesc": "\u0637\u0644\u0628 \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0641\u0648\u0631 \u0641\u062A\u062D Obsidian",
+  "settings.behavior.lockOnBlurName": "\u0627\u0644\u0642\u0641\u0644 \u0639\u0646\u062F \u0645\u063A\u0627\u062F\u0631\u0629 \u0646\u0627\u0641\u0630\u0629 Obsidian",
+  "settings.behavior.lockOnBlurDesc": "\u0627\u0644\u0642\u0641\u0644 \u062A\u0644\u0642\u0627\u0626\u064A\u064B\u0627 \u0639\u0646\u062F\u0645\u0627 \u062A\u0641\u0642\u062F \u0627\u0644\u0646\u0627\u0641\u0630\u0629 \u0627\u0644\u062A\u0631\u0643\u064A\u0632.",
+  "settings.behavior.lockOnBlurNote": "\u0645\u0644\u0627\u062D\u0638\u0629: \u0641\u062A\u062D \u0623\u064A \u062A\u0637\u0628\u064A\u0642 \u0622\u062E\u0631 (\u0628\u0645\u0627 \u0641\u064A \u0630\u0644\u0643 \u0623\u062F\u0648\u0627\u062A \u0644\u0642\u0637\u0627\u062A \u0627\u0644\u0634\u0627\u0634\u0629) \u064A\u064F\u0639\u062F \u0641\u0642\u062F\u0627\u0646\u064B\u0627 \u0644\u0644\u062A\u0631\u0643\u064A\u0632\u061B \u0644\u0630\u0627 \u0639\u0646\u062F \u062A\u0641\u0639\u064A\u0644 \u0647\u0630\u0627 \u0627\u0644\u062E\u064A\u0627\u0631 \u2014 \u062E\u0635\u0648\u0635\u064B\u0627 \u0645\u0639 \u0641\u062A\u0631\u0629 \u0633\u0645\u0627\u062D 0 \u2014 \u0642\u062F \u064A\u0624\u062F\u064A \u0627\u0644\u062A\u0642\u0627\u0637 \u0627\u0644\u0634\u0627\u0634\u0629 \u0625\u0644\u0649 \u0642\u0641\u0644 \u0627\u0644\u062E\u0632\u0646\u0629 \u0641\u0648\u0631\u064B\u0627.",
+  "settings.behavior.blurGracePeriodName": "\u0641\u062A\u0631\u0629 \u0627\u0644\u0633\u0645\u0627\u062D \u0642\u0628\u0644 \u0627\u0644\u0642\u0641\u0644 (\u0628\u0627\u0644\u062B\u0648\u0627\u0646\u064A)",
+  "settings.behavior.blurGracePeriodDesc": "\u0627\u0644\u0645\u062F\u0629 \u0628\u0627\u0644\u062B\u0648\u0627\u0646\u064A \u0642\u0628\u0644 \u0627\u0644\u0642\u0641\u0644 \u0628\u0639\u062F \u0641\u0642\u062F\u0627\u0646 \u0627\u0644\u062A\u0631\u0643\u064A\u0632 (0 = \u0641\u0648\u0631\u064A)",
+  "settings.behavior.maxFailedAttemptsName": "\u0627\u0644\u062D\u062F \u0627\u0644\u0623\u0642\u0635\u0649 \u0644\u0644\u0645\u062D\u0627\u0648\u0644\u0627\u062A \u0627\u0644\u0641\u0627\u0634\u0644\u0629",
+  "settings.behavior.maxFailedAttemptsDesc": "0 = \u063A\u064A\u0631 \u0645\u062D\u062F\u0648\u062F",
+  "settings.behavior.lockoutDurationName": "\u0645\u062F\u0629 \u0627\u0644\u062D\u0638\u0631 \u0627\u0644\u0645\u0624\u0642\u062A (\u0628\u0627\u0644\u062B\u0648\u0627\u0646\u064A)",
+  "settings.behavior.intruderAlertName": "\u062A\u0646\u0628\u064A\u0647 \u0627\u0644\u0645\u062A\u0637\u0641\u0644\u064A\u0646",
+  "settings.behavior.intruderAlertDesc": "\u0625\u0638\u0647\u0627\u0631 \u0625\u0634\u0639\u0627\u0631 \u0639\u0646\u062F \u0627\u0644\u0641\u062A\u062D \u0641\u064A \u062D\u0627\u0644 \u0648\u062C\u0648\u062F \u0645\u062D\u0627\u0648\u0644\u0627\u062A \u0641\u0627\u0634\u0644\u0629 \u0633\u0627\u0628\u0642\u0629",
+  // Settings: Ghost Mode & Commands
+  "settings.ghostMode.keepHiddenName": "\u0625\u0628\u0642\u0627\u0621 \u0645\u0633\u0627\u0631\u0627\u062A \u0648\u0636\u0639 \u0627\u0644\u0634\u0628\u062D \u0645\u062E\u0641\u064A\u0629 \u0639\u0646\u062F \u0627\u0644\u0641\u062A\u062D \u0627\u0644\u0639\u0627\u062F\u064A",
+  "settings.ghostMode.keepHiddenDesc": "\u0639\u0646\u062F \u0627\u0644\u062A\u0641\u0639\u064A\u0644\u060C \u0641\u062A\u062D \u0627\u0644\u062E\u0632\u0646\u0629 \u0623\u0648 \u0623\u064A \u0645\u0633\u0627\u0631 \u0639\u0627\u062F\u064A \u0628\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0627\u0644\u0631\u0626\u064A\u0633\u064A\u0629 \u0644\u0646 \u064A\u064F\u0638\u0647\u0631 \u0645\u0633\u0627\u0631\u0627\u062A \u0648\u0636\u0639 \u0627\u0644\u0634\u0628\u062D \u062A\u0644\u0642\u0627\u0626\u064A\u064B\u0627\u061B \u0633\u062A\u0628\u0642\u0649 \u0645\u062E\u0641\u064A\u0629 \u062D\u062A\u0649 \u064A\u062A\u0645 \u0641\u062A\u062D\u0647\u0627 \u0635\u0631\u0627\u062D\u0629\u064B.",
+  "settings.ghostMode.unlockMenuPasswordName": "\u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u0627\u0644\u0648\u0635\u0648\u0644 \u0644\u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0641\u062A\u062D",
+  "settings.ghostMode.unlockMenuPasswordDesc": "\u062A\u064F\u0633\u062A\u062E\u062F\u0645 \u0644\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u0649 \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0645\u0633\u0627\u0631\u0627\u062A \u0627\u0644\u0645\u062E\u0641\u064A\u0629 \u0648\u0627\u0644\u0645\u0642\u0641\u0648\u0644\u0629 \u0641\u064A \u0644\u0648\u062D\u0629 \u0627\u0644\u0623\u0648\u0627\u0645\u0631",
+  "settings.ghostMode.unlockMenuPasswordCorruptedDesc": "\u062A\u062D\u0630\u064A\u0631: \u0628\u064A\u0627\u0646\u0627\u062A \u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0641\u062A\u062D \u062A\u0627\u0644\u0641\u0629. \u064A\u0631\u062C\u0649 \u062D\u0630\u0641\u0647\u0627 \u0623\u0648 \u0625\u0639\u0627\u062F\u0629 \u062A\u0639\u064A\u064A\u0646\u0647\u0627.",
+  "settings.ghostMode.directUnlockName": "\u062A\u062E\u0637\u064A \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0627\u0644\u062B\u0627\u0646\u064A\u0629 \u0645\u0646 \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0641\u062A\u062D",
+  "settings.ghostMode.directUnlockDesc": "\u0639\u0646\u062F \u062A\u0639\u064A\u064A\u0646 \u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u0644\u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0641\u062A\u062D\u060C \u064A\u0624\u062F\u064A \u0627\u062E\u062A\u064A\u0627\u0631 \u0645\u0633\u0627\u0631 \u0628\u062F\u0648\u0646 \u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u062E\u0627\u0635\u0629 \u0625\u0644\u0649 \u0641\u062A\u062D\u0647 \u0641\u0648\u0631\u064B\u0627 \u062F\u0648\u0646 \u0637\u0644\u0628 \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0627\u0644\u0631\u0626\u064A\u0633\u064A\u0629 \u0645\u062C\u062F\u062F\u064B\u0627.",
+  "settings.ghostMode.directUnlockNote": "\u0645\u0644\u0627\u062D\u0638\u0629 \u0623\u0645\u0646\u064A\u0629: \u0623\u064A \u0634\u062E\u0635 \u064A\u0639\u0631\u0641 \u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0641\u062A\u062D \u0633\u064A\u062A\u0645\u0643\u0646 \u0645\u0646 \u0641\u062A\u062D \u0647\u0630\u0647 \u0627\u0644\u0645\u0633\u0627\u0631\u0627\u062A\u060C \u0644\u0630\u0627 \u0627\u0633\u062A\u062E\u062F\u0645 \u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u0642\u0648\u064A\u0629. \u0627\u0644\u0645\u0633\u0627\u0631\u0627\u062A \u0630\u0627\u062A \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0627\u0644\u062E\u0627\u0635\u0629 \u0633\u062A\u0633\u062A\u0645\u0631 \u0641\u064A \u0637\u0644\u0628\u0647\u0627.",
+  "settings.ghostMode.directUnlockInactive": "(\u063A\u064A\u0631 \u0646\u0634\u0637 \u062D\u062A\u0649 \u064A\u062A\u0645 \u062A\u0639\u064A\u064A\u0646 \u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u0644\u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0641\u062A\u062D.)",
+  "settings.ghostMode.unlockMenuHintName": "\u062A\u0644\u0645\u064A\u062D \u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0641\u062A\u062D",
+  "settings.ghostMode.unlockMenuHintDesc": "\u062A\u0644\u0645\u064A\u062D \u064A\u0638\u0647\u0631 \u0639\u0646\u062F \u0637\u0644\u0628 \u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0641\u062A\u062D",
+  // Settings: Security
+  "settings.security.recoveryCodeName": "\u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0631\u062F\u0627\u062F (\u0627\u0644\u0645\u0641\u062A\u0627\u062D \u0627\u0644\u0634\u0627\u0645\u0644)",
+  "settings.security.recoveryCodeDesc": "\u0631\u0645\u0632 \u0627\u0633\u062A\u0631\u062F\u0627\u062F \u0645\u0646 6 \u0623\u062D\u0631\u0641 \u064A\u0645\u0643\u0646\u0647 \u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u0642\u0641\u0644 \u0648\u0641\u062A\u062D \u0623\u064A \u0645\u0633\u0627\u0631 \u0625\u0630\u0627 \u0646\u0633\u064A\u062A \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631.",
+  "settings.security.recoveryCodeConfiguredDesc": "\u062A\u0645 \u0625\u0639\u062F\u0627\u062F \u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0631\u062F\u0627\u062F \u0628\u0646\u062C\u0627\u062D. \u064A\u0645\u0643\u0646\u0643 \u0627\u0633\u062A\u062E\u062F\u0627\u0645\u0647 \u0644\u062A\u062C\u0627\u0648\u0632 \u0634\u0627\u0634\u0627\u062A \u0627\u0644\u0642\u0641\u0644. (\u0644\u0623\u0633\u0628\u0627\u0628 \u0623\u0645\u0646\u064A\u0629\u060C \u064A\u062A\u0645 \u062D\u0641\u0638 \u0627\u0644\u062A\u062C\u0632\u0626\u0629 \u0641\u0642\u0637 \u0648\u0644\u0627 \u064A\u0645\u0643\u0646 \u0639\u0631\u0636 \u0627\u0644\u0631\u0645\u0632 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649).",
+  "settings.security.removeRecoveryCodeButton": "\u062D\u0630\u0641 \u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0631\u062F\u0627\u062F",
+  "settings.security.generateRecoveryCodeButton": "\u0625\u0646\u0634\u0627\u0621 \u0631\u0645\u0632 \u0627\u0633\u062A\u0631\u062F\u0627\u062F",
+  // Settings: Appearance
+  "settings.appearance.languageName": "\u0627\u0644\u0644\u063A\u0629",
+  "settings.appearance.languageDesc": "\u0627\u062E\u062A\u0631 \u0644\u063A\u0629 \u0627\u0644\u0639\u0631\u0636 \u0644\u0625\u0636\u0627\u0641\u0629 StoneGate (\u0627\u0644\u062A\u0644\u0642\u0627\u0626\u064A \u064A\u062A\u0628\u0639 \u0644\u063A\u0629 Obsidian \u0627\u0644\u062D\u0627\u0644\u064A\u0629)",
+  "settings.appearance.languageAuto": "\u062A\u0644\u0642\u0627\u0626\u064A (\u062D\u0633\u0628 \u0644\u063A\u0629 Obsidian)",
+  "settings.appearance.showTitleName": "\u0625\u0638\u0647\u0627\u0631 \u0639\u0646\u0648\u0627\u0646 StoneGate",
+  "settings.appearance.showTitleDesc": "\u0639\u0631\u0636 \u0627\u0633\u0645 \u0627\u0644\u0625\u0636\u0627\u0641\u0629 'StoneGate' \u0623\u0639\u0644\u0649 \u0634\u0627\u0634\u0629 \u0627\u0644\u0642\u0641\u0644",
+  "settings.appearance.customTitleName": "\u0639\u0646\u0648\u0627\u0646 \u0634\u0627\u0634\u0629 \u0627\u0644\u0642\u0641\u0644 \u0627\u0644\u0645\u062E\u0635\u0635",
+  "settings.appearance.customTitleDesc": "\u0646\u0635 \u0645\u062E\u0635\u0635 \u064A\u0638\u0647\u0631 \u0623\u0639\u0644\u0649 \u0634\u0627\u0634\u0629 \u0627\u0644\u0642\u0641\u0644 (\u0627\u0644\u0627\u0641\u062A\u0631\u0627\u0636\u064A: 'StoneGate')",
+  "settings.appearance.showFullTitleBarName": "\u0625\u0638\u0647\u0627\u0631 \u0634\u0631\u064A\u0637 \u0627\u0644\u0639\u0646\u0648\u0627\u0646 \u0627\u0644\u0643\u0627\u0645\u0644 \u0644\u0644\u0646\u0627\u0641\u0630\u0629",
+  "settings.appearance.showFullTitleBarDesc": "\u0639\u0631\u0636 \u0634\u0631\u064A\u0637 \u0639\u0646\u0648\u0627\u0646 \u0627\u0644\u0646\u0627\u0641\u0630\u0629 \u0628\u0627\u0644\u0643\u0627\u0645\u0644 \u0623\u0639\u0644\u0649 \u0634\u0627\u0634\u0629 \u0627\u0644\u0642\u0641\u0644 (\u0645\u062A\u0646\u0627\u0633\u0642 \u0645\u0639 \u0627\u0644\u062B\u064A\u0645 \u0627\u0644\u062D\u0627\u0644\u064A) \u0628\u062F\u0644\u064B\u0627 \u0645\u0646 \u0623\u0632\u0631\u0627\u0631 \u0627\u0644\u062A\u062D\u0643\u0645 \u0641\u0642\u0637. \u0644\u0646\u0633\u062E\u0629 \u0633\u0637\u062D \u0627\u0644\u0645\u0643\u062A\u0628 \u0641\u0642\u0637.",
+  "settings.appearance.customBackgroundName": "\u0631\u0627\u0628\u0637 \u0623\u0648 \u0645\u0633\u0627\u0631 \u062E\u0644\u0641\u064A\u0629 \u0645\u062E\u0635\u0635\u0629",
+  "settings.appearance.customBackgroundDesc": "\u0631\u0627\u0628\u0637 \u062E\u0627\u0631\u062C\u064A (http/https) \u0623\u0648 \u0645\u0633\u0627\u0631 \u0635\u0648\u0631\u0629 \u062F\u0627\u062E\u0644 \u0627\u0644\u062E\u0632\u0646\u0629 \u0644\u0627\u0633\u062A\u062E\u062F\u0627\u0645\u0647\u0627 \u0643\u062E\u0644\u0641\u064A\u0629 \u0644\u0634\u0627\u0634\u0629 \u0627\u0644\u0642\u0641\u0644.",
+  "settings.appearance.backgroundBlurName": "\u062F\u0631\u062C\u0629 \u062A\u0645\u0648\u064A\u0647 \u0627\u0644\u062E\u0644\u0641\u064A\u0629",
+  "settings.appearance.backgroundBlurDesc": "\u0645\u062F\u0649 \u062A\u0645\u0648\u064A\u0647 \u0635\u0648\u0631\u0629 \u0627\u0644\u062E\u0644\u0641\u064A\u0629 \u0627\u0644\u0645\u062E\u0635\u0635\u0629 \u0639\u0644\u0649 \u0634\u0627\u0634\u0629 \u0627\u0644\u0642\u0641\u0644 (\u0645\u0646 2px \u0625\u0644\u0649 10px).",
+  // Modals: Password & Confirm Password
+  "modals.password.changeTitle": "\u062A\u063A\u064A\u064A\u0631 {{target}}",
+  "modals.password.setTitle": "\u062A\u0639\u064A\u064A\u0646 {{target}}",
+  "modals.password.currentPasswordPlaceholder": "\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0627\u0644\u062D\u0627\u0644\u064A\u0629",
+  "modals.password.newPasswordPlaceholder": "\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0627\u0644\u062C\u062F\u064A\u062F\u0629",
+  "modals.password.confirmPasswordPlaceholder": "\u062A\u0623\u0643\u064A\u062F \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631",
+  "modals.password.corruptedError": "\u0628\u064A\u0627\u0646\u0627\u062A \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0627\u0644\u0645\u062D\u0641\u0648\u0638\u0629 \u062A\u0627\u0644\u0641\u0629 \u0648\u0644\u0627 \u064A\u0645\u0643\u0646 \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0646\u0647\u0627.",
+  "modals.password.mismatchError": "\u0643\u0644\u0645\u062A\u0627 \u0627\u0644\u0645\u0631\u0648\u0631 \u063A\u064A\u0631 \u0645\u062A\u0637\u0627\u0628\u0642\u062A\u064A\u0646.",
+  "modals.password.currentIncorrectError": "\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0627\u0644\u062D\u0627\u0644\u064A\u0629 \u063A\u064A\u0631 \u0635\u062D\u064A\u062D\u0629.",
+  "modals.confirmPassword.title": "\u062A\u0623\u0643\u064A\u062F {{target}}",
+  "modals.confirmPassword.description": "\u064A\u0631\u062C\u0649 \u0625\u062F\u062E\u0627\u0644 \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u0644\u0644\u0645\u062A\u0627\u0628\u0639\u0629.",
+  "modals.confirmPassword.passwordPlaceholder": "\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631",
+  "modals.confirmPassword.incorrectError": "\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 \u063A\u064A\u0631 \u0635\u062D\u064A\u062D\u0629.",
+  // Modals: Add / Edit Protected Path
+  "modals.path.addTitle": "\u0625\u0636\u0627\u0641\u0629 \u0645\u0633\u0627\u0631 \u0645\u062D\u0645\u064A",
+  "modals.path.editTitle": "\u062A\u0639\u062F\u064A\u0644 \u0645\u0633\u0627\u0631 \u0645\u062D\u0645\u064A",
+  "modals.path.pathLabel": "\u0645\u0633\u0627\u0631 \u0627\u0644\u0645\u062C\u0644\u062F \u0623\u0648 \u0627\u0644\u0645\u0644\u0641 (\u0645\u062B\u0627\u0644: Secret \u0623\u0648 Notes/todo.md \u0623\u0648 / \u0644\u0644\u062E\u0632\u0646\u0629 \u0643\u0627\u0645\u0644\u0629)",
+  "modals.path.pathPlaceholder": "\u0627\u0644\u0645\u0633\u0627\u0631...",
+  "modals.path.pathPrefix": "\u0627\u0644\u0645\u0633\u0627\u0631: ",
+  "modals.path.vaultRootOption": "\u0627\u0644\u062E\u0632\u0646\u0629 (/)",
+  "modals.path.friendlyLabelOptional": "\u0627\u0633\u0645 \u062A\u0639\u0631\u064A\u0641\u064A (\u0627\u062E\u062A\u064A\u0627\u0631\u064A)",
+  "modals.path.friendlyLabel": "\u0627\u0644\u0627\u0633\u0645 \u0627\u0644\u062A\u0639\u0631\u064A\u0641\u064A",
+  "modals.path.friendlyLabelPlaceholder": "\u0623\u0633\u0631\u0627\u0631\u064A",
+  "modals.path.labelPlaceholder": "\u0627\u0644\u0627\u0633\u0645",
+  "modals.path.timeoutLabel": "\u0645\u0647\u0644\u0629 \u0627\u0644\u0642\u0641\u0644 \u0628\u0627\u0644\u062F\u0642\u0627\u0626\u0642 (0 = \u0628\u062F\u0648\u0646 \u0642\u0641\u0644 \u062A\u0644\u0642\u0627\u0626\u064A\u061B \u064A\u064F\u0633\u0645\u062D \u0628\u0627\u0644\u0643\u0633\u0648\u0631 \u0645\u062B\u0644 0.5 = 30 \u062B\u0627\u0646\u064A\u0629)",
+  "modals.path.timeoutPlaceholderAdd": "\u0628\u0627\u0644\u062F\u0642\u0627\u0626\u0642 (0 = \u0623\u0628\u062F\u064B\u0627\u060C 0.5 = 30 \u062B\u0627\u0646\u064A\u0629\u060C 3 = 3 \u062F\u0642\u0627\u0626\u0642)",
+  "modals.path.timeoutPlaceholderEdit": "\u0628\u0627\u0644\u062F\u0642\u0627\u0626\u0642 (0 = \u0623\u0628\u062F\u064B\u0627)",
+  "modals.path.enableGhostMode": "\u062A\u0641\u0639\u064A\u0644 \u0648\u0636\u0639 \u0627\u0644\u0634\u0628\u062D (\u0625\u062E\u0641\u0627\u0621 \u0647\u0630\u0627 \u0627\u0644\u0645\u0633\u0627\u0631 \u0645\u0646 \u0645\u0633\u062A\u0643\u0634\u0641 \u0627\u0644\u0645\u0644\u0641\u0627\u062A)",
+  "modals.path.enableGhostModeRootDisabled": "\u062A\u0641\u0639\u064A\u0644 \u0648\u0636\u0639 \u0627\u0644\u0634\u0628\u062D (\u063A\u064A\u0631 \u0645\u062A\u0627\u062D \u0644\u062C\u0630\u0631 \u0627\u0644\u062E\u0632\u0646\u0629)",
+  "modals.path.showInUnlockMenu": "\u0625\u0638\u0647\u0627\u0631 \u0641\u064A \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0641\u062A\u062D",
+  "modals.path.showInUnlockMenuDesc": "\u0639\u0646\u062F \u0627\u0644\u062A\u0641\u0639\u064A\u0644\u060C \u0633\u064A\u0638\u0647\u0631 \u0647\u0630\u0627 \u0627\u0644\u0645\u0633\u0627\u0631 \u0641\u064A \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0641\u062A\u062D. \u0645\u0644\u0627\u062D\u0638\u0629: \u0645\u0633\u0627\u0631\u0627\u062A \u0648\u0636\u0639 \u0627\u0644\u0634\u0628\u062D \u062A\u0638\u0647\u0631 \u062F\u0627\u0626\u0645\u064B\u0627.",
+  "modals.path.setPasswordOptionalButton": "\u062A\u0639\u064A\u064A\u0646 \u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u0644\u0647\u0630\u0627 \u0627\u0644\u0645\u0633\u0627\u0631 (\u0627\u062E\u062A\u064A\u0627\u0631\u064A)",
+  "modals.path.passwordSetButton": "\u062A\u0645 \u062A\u0639\u064A\u064A\u0646 \u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u0627\u0644\u0645\u0633\u0627\u0631 \u2713",
+  "modals.path.changePathPasswordButton": "\u062A\u063A\u064A\u064A\u0631 \u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u0627\u0644\u0645\u0633\u0627\u0631",
+  "modals.path.setPathPasswordButton": "\u062A\u0639\u064A\u064A\u0646 \u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u0627\u0644\u0645\u0633\u0627\u0631",
+  "modals.path.removePathPasswordButton": "\u062D\u0630\u0641 \u0643\u0644\u0645\u0629 \u0645\u0631\u0648\u0631 \u0627\u0644\u0645\u0633\u0627\u0631",
+  "modals.path.passwordHintOptional": "\u062A\u0644\u0645\u064A\u062D \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631 (\u0627\u062E\u062A\u064A\u0627\u0631\u064A)",
+  "modals.path.passwordHint": "\u062A\u0644\u0645\u064A\u062D \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631",
+  "modals.path.showHintOnLockScreen": "\u0625\u0638\u0647\u0627\u0631 \u0627\u0644\u062A\u0644\u0645\u064A\u062D \u0639\u0644\u0649 \u0634\u0627\u0634\u0629 \u0627\u0644\u0642\u0641\u0644",
+  "modals.path.emptyPathError": "\u0644\u0627 \u064A\u0645\u0643\u0646 \u0623\u0646 \u064A\u0643\u0648\u0646 \u0627\u0644\u0645\u0633\u0627\u0631 \u0641\u0627\u0631\u063A\u064B\u0627.",
+  "modals.path.invalidTimeoutError": "\u064A\u062C\u0628 \u0623\u0646 \u062A\u0643\u0648\u0646 \u0627\u0644\u0645\u0647\u0644\u0629 0 \u0623\u0648 \u0631\u0642\u0645\u064B\u0627 \u0645\u0648\u062C\u0628\u064B\u0627.",
+  "modals.path.duplicatePathError": "\u0647\u0630\u0627 \u0627\u0644\u0645\u0633\u0627\u0631 \u0645\u062D\u0645\u064A \u0628\u0627\u0644\u0641\u0639\u0644.",
+  // Modals: Recovery Code Display & Bypass
+  "modals.recoveryDisplay.title": "\u{1F511} \u062A\u0645 \u0625\u0646\u0634\u0627\u0621 \u0631\u0645\u0632 \u0627\u0633\u062A\u0631\u062F\u0627\u062F \u0622\u0645\u0646",
+  "modals.recoveryDisplay.description": "\u064A\u0639\u0645\u0644 \u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0631\u062F\u0627\u062F \u0647\u0630\u0627 \u0643\u0645\u0641\u062A\u0627\u062D \u0634\u0627\u0645\u0644 \u064A\u0645\u0643\u0646\u0647 \u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u0642\u0641\u0644 \u0648\u0641\u062A\u062D \u0623\u064A \u0645\u062C\u0644\u062F \u0645\u062D\u0645\u064A \u0623\u0648 \u0627\u0644\u062E\u0632\u0646\u0629 \u0643\u0627\u0645\u0644\u0629 \u0625\u0630\u0627 \u0646\u0633\u064A\u062A \u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631.",
+  "modals.recoveryDisplay.warningTitle": "\u26A0\uFE0F \u062A\u062D\u0630\u064A\u0631 \u0645\u0647\u0645:",
+  "modals.recoveryDisplay.warningText": "\u062F\u0648\u0651\u0646 \u0647\u0630\u0627 \u0627\u0644\u0631\u0645\u0632 \u0623\u0648 \u0627\u062D\u0641\u0638\u0647 \u0641\u064A \u0645\u062F\u064A\u0631 \u0643\u0644\u0645\u0627\u062A \u0645\u0631\u0648\u0631 \u0622\u0645\u0646. \u0644\u0623\u0633\u0628\u0627\u0628 \u0623\u0645\u0646\u064A\u0629\u060C \u064A\u062A\u0645 \u062A\u0634\u0641\u064A\u0631 \u0627\u0644\u0631\u0645\u0632 \u0628\u062A\u062C\u0632\u0626\u0629 \u0623\u062D\u0627\u062F\u064A\u0629 \u0642\u0628\u0644 \u0627\u0644\u062D\u0641\u0638 \u0648\u0644\u0627 \u064A\u0645\u0643\u0646 \u0639\u0631\u0636\u0647 \u0623\u0648 \u0627\u0633\u062A\u0639\u0627\u062F\u062A\u0647 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649 \u0628\u0639\u062F \u0625\u063A\u0644\u0627\u0642 \u0647\u0630\u0647 \u0627\u0644\u0646\u0627\u0641\u0630\u0629.",
+  "modals.recoveryDisplay.copyButton": "\u0646\u0633\u062E \u0627\u0644\u0631\u0645\u0632",
+  "modals.recoveryDisplay.copiedButton": "\u062A\u0645 \u0627\u0644\u0646\u0633\u062E!",
+  "modals.recoveryDisplay.doneButton": "\u062A\u0645 / \u062D\u0641\u0638\u062A\u0647",
+  "modals.recoveryBypass.title": "\u{1F511} \u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u0642\u0641\u0644 \u0628\u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0631\u062F\u0627\u062F",
+  "modals.recoveryBypass.description": "\u0627\u0644\u062D\u0633\u0627\u0628 \u0645\u0642\u0641\u0648\u0644 \u0645\u0624\u0642\u062A\u064B\u0627 \u062D\u0627\u0644\u064A\u064B\u0627. \u0623\u062F\u062E\u0644 \u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0631\u062F\u0627\u062F \u0627\u0644\u0645\u0643\u0648\u0651\u0646 \u0645\u0646 6 \u0623\u062D\u0631\u0641 \u0644\u062A\u062C\u0627\u0648\u0632 \u0627\u0644\u0642\u0641\u0644 \u0627\u0644\u0645\u0624\u0642\u062A \u0648\u0627\u0644\u0641\u062A\u062D \u0641\u0648\u0631\u064B\u0627.",
+  "modals.recoveryBypass.submitButton": "\u0627\u0633\u062A\u062E\u062F\u0627\u0645 \u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0631\u062F\u0627\u062F",
+  "modals.recoveryBypass.verifyingButton": "\u062C\u0627\u0631\u064D \u0627\u0644\u062A\u062D\u0642\u0642\u2026",
+  "modals.recoveryBypass.missingOrCorruptedError": "\u0628\u064A\u0627\u0646\u0627\u062A \u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0631\u062F\u0627\u062F \u063A\u064A\u0631 \u0645\u0648\u062C\u0648\u062F\u0629 \u0623\u0648 \u062A\u0627\u0644\u0641\u0629.",
+  "modals.recoveryBypass.emptyCodeError": "\u064A\u0631\u062C\u0649 \u0625\u062F\u062E\u0627\u0644 \u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0631\u062F\u0627\u062F.",
+  "modals.recoveryBypass.corruptedVerifyError": "\u0628\u064A\u0627\u0646\u0627\u062A \u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0631\u062F\u0627\u062F \u062A\u0627\u0644\u0641\u0629 \u0648\u0644\u0627 \u064A\u0645\u0643\u0646 \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0646\u0647\u0627.",
+  "modals.recoveryBypass.invalidCodeError": "\u0631\u0645\u0632 \u0627\u0644\u0627\u0633\u062A\u0631\u062F\u0627\u062F \u063A\u064A\u0631 \u0635\u062D\u064A\u062D. \u064A\u0631\u062C\u0649 \u0627\u0644\u062A\u0623\u0643\u062F \u0648\u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629 \u0645\u062C\u062F\u062F\u064B\u0627.",
+  // Modals: Unlock Path Menu
+  "modals.unlockPath.placeholder": "\u0627\u0628\u062D\u062B \u0639\u0646 \u0645\u0633\u0627\u0631 \u0645\u0642\u0641\u0648\u0644 \u0644\u0641\u062A\u062D\u0647..."
+};
+
 // src/i18n/index.ts
 var LOCALES = {
-  en
+  en,
+  ar
 };
+var LOCALE_DISPLAY_NAMES = {
+  en: "English",
+  ar: "\u0627\u0644\u0639\u0631\u0628\u064A\u0629"
+};
+var RTL_LANGUAGE_CODES = /* @__PURE__ */ new Set(["ar", "fa", "he", "ur", "ps", "sd", "yi"]);
 var localeOverride = null;
 function normalizeLocaleTag(raw) {
   return raw.trim().replace(/_/g, "-").toLowerCase();
@@ -467,6 +663,20 @@ function resolveLocale(rawLocale, localesMap = LOCALES) {
   }
   return "en";
 }
+function setLocaleOverride(locale) {
+  localeOverride = locale;
+}
+function getActiveLocale() {
+  return resolveLocale(localeOverride != null ? localeOverride : detectObsidianLocale());
+}
+function getAvailableLocales() {
+  return Object.keys(LOCALES);
+}
+function isRtlLocale(locale) {
+  const active = normalizeLocaleTag(locale != null ? locale : getActiveLocale());
+  const base = active.split("-")[0];
+  return RTL_LANGUAGE_CODES.has(base);
+}
 function interpolate(template, params) {
   if (!params) {
     return template;
@@ -493,6 +703,7 @@ function t(key, params) {
 // src/utils/paths.ts
 var MAX_PASSWORD_LENGTH = 256;
 var BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
+var CONTROL_CHAR_PATTERN = /[\u0000-\u001F\u007F-\u009F]/;
 function normalizeProtectedPath(rawPath) {
   const trimmed = rawPath.trim().replace(/\\/g, "/");
   const collapsed = trimmed.replace(/\/+/g, "/");
@@ -551,17 +762,18 @@ function escapeCssUrl(url) {
   return url.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, '\\"').replace(/\(/g, "\\(").replace(/\)/g, "\\)").replace(/[\r\n]/g, "");
 }
 function validatePasswordInput(password) {
-  if (!password || password.length < 4) {
+  if (!password) {
     return t("validation.passwordTooShort");
   }
-  if (password.length > MAX_PASSWORD_LENGTH) {
+  const canonical = password.normalize("NFC");
+  if (Array.from(canonical).length < 4) {
+    return t("validation.passwordTooShort");
+  }
+  if (canonical.length > MAX_PASSWORD_LENGTH) {
     return t("validation.passwordTooLong", { max: MAX_PASSWORD_LENGTH });
   }
-  for (let i = 0; i < password.length; i++) {
-    const code = password.charCodeAt(i);
-    if (code < 32 || code > 126) {
-      return t("validation.passwordInvalidChars");
-    }
+  if (CONTROL_CHAR_PATTERN.test(canonical)) {
+    return t("validation.passwordInvalidChars");
   }
   return null;
 }
@@ -987,6 +1199,9 @@ var LockManager = class {
         if (!existingTarget.label && entry.label) {
           existingTarget.label = entry.label;
         }
+        if (entry.timeoutMinutes > 0) {
+          existingTarget.timeoutMinutes = existingTarget.timeoutMinutes > 0 ? Math.min(existingTarget.timeoutMinutes, entry.timeoutMinutes) : entry.timeoutMinutes;
+        }
         removedIds.add(entry.id);
         collisionLockIds.add(entry.id);
         collisionLockIds.add(existingTarget.id);
@@ -1167,9 +1382,10 @@ function base64ToBytes(base64) {
   return bytes;
 }
 async function hashPassword(password, saltBytes) {
+  const canonicalPassword = password.normalize("NFC");
   const keyMaterial = await window.crypto.subtle.importKey(
     "raw",
-    textEncoder.encode(password),
+    textEncoder.encode(canonicalPassword),
     { name: "PBKDF2" },
     false,
     ["deriveBits", "deriveKey"]
@@ -1222,6 +1438,7 @@ var RecoveryCodeDisplayModal = class extends import_obsidian2.Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.empty();
+    applyDirection(contentEl, isRtlLocale());
     contentEl.createEl("h2", { text: t("modals.recoveryDisplay.title"), cls: "sg-modal-title" });
     const desc = contentEl.createEl("p", {
       text: t("modals.recoveryDisplay.description"),
@@ -1288,6 +1505,7 @@ var RecoveryBypassModal = class extends import_obsidian2.Modal {
     });
     const { contentEl } = this;
     contentEl.empty();
+    applyDirection(contentEl, isRtlLocale());
     contentEl.createEl("h2", { text: t("modals.recoveryBypass.title") });
     contentEl.createEl("p", {
       text: t("modals.recoveryBypass.description"),
@@ -1946,10 +2164,27 @@ var LockOverlay = class {
     this.doc = resolveOwnerDocument();
     this.win = resolveOwnerWindow(this.doc);
     this.createOverlay();
-    this.applyBackground();
+    if (this.settings.enabled) {
+      if (this.settings.lockOnStartup || this.isLockedOut()) {
+        this.applyBackground();
+      } else {
+        const winWithIdle = this.win;
+        const warmWhenIdle = () => {
+          if (!this.disposed && this.settings.enabled) {
+            this.applyBackground();
+          }
+        };
+        if (typeof winWithIdle.requestIdleCallback === "function") {
+          winWithIdle.requestIdleCallback(warmWhenIdle);
+        } else {
+          this.win.setTimeout(warmWhenIdle, 1500);
+        }
+      }
+    }
   }
   updateSettings(settings) {
     this.settings = settings;
+    applyDirection(this.containerEl, isRtlLocale());
     this.applyBackground();
     this.syncTitleBarClass();
   }
@@ -1971,6 +2206,7 @@ var LockOverlay = class {
     this.containerEl = this.doc.body.createDiv({
       cls: "sg-overlay-container sg-overlay-hidden"
     });
+    applyDirection(this.containerEl, isRtlLocale());
     this.bgLayerEl = this.containerEl.createDiv("sg-background-layer");
     this.background = new BackgroundManager(this.app, this.doc, this.win, this.containerEl, this.bgLayerEl);
     const card = this.containerEl.createDiv("sg-overlay-card");
@@ -2174,6 +2410,7 @@ var LockOverlay = class {
     this.containerEl.removeClass("sg-overlay-hidden");
     this.containerEl.removeClass("sg-overlay-fade-out");
     this.containerEl.addClass("sg-overlay-fade-in");
+    applyDirection(this.containerEl, isRtlLocale());
     this.doc.body.addClass("sg-locked");
     this.syncTitleBarClass();
     this.setWorkspacePointerEvents(true);
@@ -2527,6 +2764,7 @@ var PasswordModal = class extends import_obsidian5.Modal {
     this.isClosed = false;
     const { contentEl } = this;
     contentEl.empty();
+    applyDirection(contentEl, isRtlLocale());
     const hasExisting = Boolean(this.targetHash || this.targetSalt);
     contentEl.createEl("h2", {
       text: hasExisting ? t("modals.password.changeTitle", { target: this.targetName }) : t("modals.password.setTitle", { target: this.targetName })
@@ -2559,7 +2797,7 @@ var PasswordModal = class extends import_obsidian5.Modal {
         errorEl.textContent = validationError;
         return;
       }
-      if (p1 !== p2) {
+      if (p1.normalize("NFC") !== p2.normalize("NFC")) {
         errorEl.textContent = t("modals.password.mismatchError");
         return;
       }
@@ -2650,6 +2888,7 @@ var ConfirmPasswordModal = class extends import_obsidian5.Modal {
     this.isClosed = false;
     const { contentEl } = this;
     contentEl.empty();
+    applyDirection(contentEl, isRtlLocale());
     contentEl.createEl("h2", { text: t("modals.confirmPassword.title", { target: this.targetName }) });
     contentEl.createEl("p", { text: t("modals.confirmPassword.description") });
     const input = createInputWithEye(contentEl, t("modals.confirmPassword.passwordPlaceholder"));
@@ -2892,6 +3131,7 @@ var AddPathModal = class extends import_obsidian6.Modal {
     this.doc = resolveOwnerDocument();
     const { contentEl } = this;
     contentEl.empty();
+    applyDirection(contentEl, isRtlLocale());
     contentEl.createEl("h2", { text: t("modals.path.addTitle") });
     const pathWrapper = contentEl.createDiv({ cls: "sg-modal-input-container sg-small-margin" });
     pathWrapper.createEl("label", { text: t("modals.path.pathLabel") });
@@ -3102,6 +3342,7 @@ var EditPathModal = class extends import_obsidian6.Modal {
     var _a;
     const { contentEl } = this;
     contentEl.empty();
+    applyDirection(contentEl, isRtlLocale());
     contentEl.createEl("h2", { text: t("modals.path.editTitle") });
     const initialPath = (_a = this.getLivePath()) != null ? _a : this.pathObj;
     const isRoot = isRootPath(initialPath.path);
@@ -3335,6 +3576,7 @@ var StoneGateSettingTab = class extends import_obsidian8.PluginSettingTab {
     this.plugin.lockManager.setSettingsOpen(true);
     const { containerEl } = this;
     containerEl.empty();
+    applyDirection(containerEl, isRtlLocale());
     this.renderCoreSection(containerEl);
     this.renderMasterPasswordSection(containerEl);
     this.renderProtectedPathsSection(containerEl);
@@ -3757,6 +3999,24 @@ var StoneGateSettingTab = class extends import_obsidian8.PluginSettingTab {
   }
   renderAppearanceSection(containerEl) {
     new import_obsidian8.Setting(containerEl).setName(t("settings.headings.appearance")).setHeading();
+    new import_obsidian8.Setting(containerEl).setName(t("settings.appearance.languageName")).setDesc(t("settings.appearance.languageDesc")).addDropdown((dropdown) => {
+      var _a;
+      dropdown.addOption("auto", t("settings.appearance.languageAuto"));
+      for (const code of getAvailableLocales()) {
+        dropdown.addOption(code, (_a = LOCALE_DISPLAY_NAMES[code]) != null ? _a : code.toUpperCase());
+      }
+      const current = this.plugin.settings.language || "auto";
+      dropdown.setValue(
+        current === "auto" || getAvailableLocales().includes(current) ? current : "auto"
+      );
+      dropdown.onChange((value) => {
+        void (async () => {
+          this.plugin.settings.language = value;
+          await this.plugin.saveSettings();
+          this.display();
+        })();
+      });
+    });
     new import_obsidian8.Setting(containerEl).setName(t("settings.appearance.showTitleName")).setDesc(t("settings.appearance.showTitleDesc")).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.showStoneGateTitle).onChange((value) => {
         this.plugin.settings.showStoneGateTitle = value;
@@ -3846,6 +4106,7 @@ function sanitizeProtectedPath(raw, index) {
   };
 }
 function validateAndNormalizeSettings(raw) {
+  var _a, _b;
   const source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const seenPaths = /* @__PURE__ */ new Set();
   const sanitizedPaths = [];
@@ -3903,7 +4164,8 @@ function validateAndNormalizeSettings(raw) {
       2,
       10,
       DEFAULT_SETTINGS.customBackgroundBlurPx
-    )
+    ),
+    language: (_b = (_a = normalizeNonEmptyString(source.language)) == null ? void 0 : _a.toLowerCase()) != null ? _b : DEFAULT_SETTINGS.language
   };
 }
 
@@ -4100,11 +4362,17 @@ var StoneGatePlugin = class extends import_obsidian10.Plugin {
       this.ownerDoc.removeEventListener("visibilitychange", this.boundVisibilityFlush);
     }
     void this.flushPendingSave();
+    setLocaleOverride(null);
     (_a = this.overlay) == null ? void 0 : _a.dispose();
     (_b = this.lockManager) == null ? void 0 : _b.dispose();
   }
+  syncLocaleFromSettings() {
+    const lang = this.settings.language;
+    setLocaleOverride(!lang || lang === "auto" ? null : lang);
+  }
   async loadSettings() {
     this.settings = validateAndNormalizeSettings(await this.loadData());
+    this.syncLocaleFromSettings();
   }
   cancelPendingSaveTimer() {
     var _a;
@@ -4117,6 +4385,7 @@ var StoneGatePlugin = class extends import_obsidian10.Plugin {
   applyNormalizedSettingsAndNotify() {
     var _a, _b;
     Object.assign(this.settings, validateAndNormalizeSettings(this.settings));
+    this.syncLocaleFromSettings();
     (_a = this.overlay) == null ? void 0 : _a.updateSettings(this.settings);
     (_b = this.lockManager) == null ? void 0 : _b.updateSettings(this.settings);
   }
