@@ -36,6 +36,7 @@ export const DEFAULT_SETTINGS: StoneGateSettings = {
   recoveryCodeSalt: undefined,
   showStoneGateTitle: true,
   customTitle: undefined,
+  showFullTitleBar: false,
   unlockMenuPasswordHash: undefined,
   unlockMenuPasswordSalt: undefined,
   unlockMenuPasswordHint: undefined,

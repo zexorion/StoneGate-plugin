@@ -119,6 +119,8 @@ export const en = {
   "settings.appearance.showTitleDesc": "Show the 'StoneGate' app name at the top of the lock screen",
   "settings.appearance.customTitleName": "Custom Lock Screen Title",
   "settings.appearance.customTitleDesc": "Custom text to show at the top of the lock screen (defaults to 'StoneGate')",
+  "settings.appearance.showFullTitleBarName": "Show full window title bar",
+  "settings.appearance.showFullTitleBarDesc": "Display the full desktop title bar across the top of the lock screen (matched to your active theme) instead of only the window control buttons. Desktop only.",
   "settings.appearance.customBackgroundName": "Custom Background URL/Path",
   "settings.appearance.customBackgroundDesc": "URL or local path to a custom background image. You can use an external URL (http/https), or a local file from the vault (simply type the file name or use the path in the vault).",
   "settings.appearance.backgroundBlurName": "Background Blur Amount",

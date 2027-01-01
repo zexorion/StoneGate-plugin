@@ -627,6 +627,18 @@ export class StoneGateSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
+      .setName(t("settings.appearance.showFullTitleBarName"))
+      .setDesc(t("settings.appearance.showFullTitleBarDesc"))
+      .addToggle((toggle) =>
+        toggle
+          .setValue(this.plugin.settings.showFullTitleBar)
+          .onChange((value) => {
+            this.plugin.settings.showFullTitleBar = value;
+            void this.plugin.saveSettings();
+          })
+      );
+
+    new Setting(containerEl)
       .setName(t("settings.appearance.customBackgroundName"))
       .setDesc(t("settings.appearance.customBackgroundDesc"))
       .addText((text) => {

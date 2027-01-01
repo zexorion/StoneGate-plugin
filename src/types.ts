@@ -33,6 +33,7 @@ export interface StoneGateSettings {
   recoveryCodeSalt?: string;
   showStoneGateTitle: boolean;
   customTitle?: string;
+  showFullTitleBar: boolean;
   unlockMenuPasswordHash?: string;
   unlockMenuPasswordSalt?: string;
   unlockMenuPasswordHint?: string;
@@ -47,6 +48,7 @@ export type LockScreenSettings = Pick<StoneGateSettings,
   | "customBackgroundBlurPx"
   | "showStoneGateTitle"
   | "customTitle"
+  | "showFullTitleBar"
   | "showMasterHint"
   | "passwordHint"
   | "passwordHash"

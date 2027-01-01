@@ -75,6 +75,7 @@ var DEFAULT_SETTINGS = {
   recoveryCodeSalt: void 0,
   showStoneGateTitle: true,
   customTitle: void 0,
+  showFullTitleBar: false,
   unlockMenuPasswordHash: void 0,
   unlockMenuPasswordSalt: void 0,
   unlockMenuPasswordHint: void 0,
@@ -292,6 +293,8 @@ var en = {
   "settings.appearance.showTitleDesc": "Show the 'StoneGate' app name at the top of the lock screen",
   "settings.appearance.customTitleName": "Custom Lock Screen Title",
   "settings.appearance.customTitleDesc": "Custom text to show at the top of the lock screen (defaults to 'StoneGate')",
+  "settings.appearance.showFullTitleBarName": "Show full window title bar",
+  "settings.appearance.showFullTitleBarDesc": "Display the full desktop title bar across the top of the lock screen (matched to your active theme) instead of only the window control buttons. Desktop only.",
   "settings.appearance.customBackgroundName": "Custom Background URL/Path",
   "settings.appearance.customBackgroundDesc": "URL or local path to a custom background image. You can use an external URL (http/https), or a local file from the vault (simply type the file name or use the path in the vault).",
   "settings.appearance.backgroundBlurName": "Background Blur Amount",
@@ -1120,6 +1123,14 @@ var LockOverlay = class {
   updateSettings(settings) {
     this.settings = settings;
     this.applyBackgroundStyles();
+    this.syncTitleBarClass();
+  }
+  syncTitleBarClass() {
+    if (this.isShowing && this.settings.showFullTitleBar) {
+      activeDocument.body.addClass("sg-full-titlebar");
+    } else {
+      activeDocument.body.removeClass("sg-full-titlebar");
+    }
   }
   resolveBackgroundUrl(url) {
     if (!url)
@@ -1378,6 +1389,7 @@ var LockOverlay = class {
     this.containerEl.removeClass("sg-overlay-fade-out");
     this.containerEl.addClass("sg-overlay-fade-in");
     activeDocument.body.addClass("sg-locked");
+    this.syncTitleBarClass();
     const disableWorkspacePointerEvents = () => {
       if (!this.isShowing)
         return;
@@ -1443,6 +1455,7 @@ var LockOverlay = class {
         this.containerEl.addClass("sg-overlay-hidden");
       }
       activeDocument.body.removeClass("sg-locked");
+      activeDocument.body.removeClass("sg-full-titlebar");
       const restoreWorkspacePointerEvents = () => {
         if (this.isShowing)
           return;
@@ -1653,6 +1666,7 @@ var LockOverlay = class {
       this.hideTimer = null;
     }
     activeDocument.body.removeClass("sg-locked");
+    activeDocument.body.removeClass("sg-full-titlebar");
     const workspace = activeDocument.body.querySelector(".workspace");
     if (workspace)
       workspace.setCssStyles({ pointerEvents: "" });
@@ -2778,6 +2792,12 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         void this.plugin.saveSettings();
       })
     );
+    new import_obsidian7.Setting(containerEl).setName(t("settings.appearance.showFullTitleBarName")).setDesc(t("settings.appearance.showFullTitleBarDesc")).addToggle(
+      (toggle) => toggle.setValue(this.plugin.settings.showFullTitleBar).onChange((value) => {
+        this.plugin.settings.showFullTitleBar = value;
+        void this.plugin.saveSettings();
+      })
+    );
     new import_obsidian7.Setting(containerEl).setName(t("settings.appearance.customBackgroundName")).setDesc(t("settings.appearance.customBackgroundDesc")).addText((text) => {
       text.setPlaceholder("https://example.com/image.jpg").setValue(this.plugin.settings.customBackgroundUrl || "").onChange((value) => {
         this.plugin.settings.customBackgroundUrl = value.trim();
@@ -2888,6 +2908,7 @@ function validateAndNormalizeSettings(raw) {
     recoveryCodeSalt: normalizeNonEmptyString(source.recoveryCodeSalt),
     showStoneGateTitle: toBoolean(source.showStoneGateTitle, DEFAULT_SETTINGS.showStoneGateTitle),
     customTitle: normalizeNonEmptyString(source.customTitle),
+    showFullTitleBar: toBoolean(source.showFullTitleBar, DEFAULT_SETTINGS.showFullTitleBar),
     unlockMenuPasswordHash: normalizeNonEmptyString(source.unlockMenuPasswordHash),
     unlockMenuPasswordSalt: normalizeNonEmptyString(source.unlockMenuPasswordSalt),
     unlockMenuPasswordHint: normalizeNonEmptyString(source.unlockMenuPasswordHint),

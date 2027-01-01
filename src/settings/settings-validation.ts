@@ -108,6 +108,7 @@ export function validateAndNormalizeSettings(raw: unknown): StoneGateSettings {
     recoveryCodeSalt: normalizeNonEmptyString(source.recoveryCodeSalt),
     showStoneGateTitle: toBoolean(source.showStoneGateTitle, DEFAULT_SETTINGS.showStoneGateTitle),
     customTitle: normalizeNonEmptyString(source.customTitle),
+    showFullTitleBar: toBoolean(source.showFullTitleBar, DEFAULT_SETTINGS.showFullTitleBar),
     unlockMenuPasswordHash: normalizeNonEmptyString(source.unlockMenuPasswordHash),
     unlockMenuPasswordSalt: normalizeNonEmptyString(source.unlockMenuPasswordSalt),
     unlockMenuPasswordHint: normalizeNonEmptyString(source.unlockMenuPasswordHint),

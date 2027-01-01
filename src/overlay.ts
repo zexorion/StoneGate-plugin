@@ -67,6 +67,15 @@ export class LockOverlay {
   updateSettings(settings: LockScreenSettings) {
     this.settings = settings;
     this.applyBackgroundStyles();
+    this.syncTitleBarClass();
+  }
+
+  private syncTitleBarClass() {
+    if (this.isShowing && this.settings.showFullTitleBar) {
+      activeDocument.body.addClass("sg-full-titlebar");
+    } else {
+      activeDocument.body.removeClass("sg-full-titlebar");
+    }
   }
 
   private resolveBackgroundUrl(url: string): string {
@@ -381,6 +390,7 @@ export class LockOverlay {
     this.containerEl.removeClass("sg-overlay-fade-out");
     this.containerEl.addClass("sg-overlay-fade-in");
     activeDocument.body.addClass("sg-locked");
+    this.syncTitleBarClass();
     
     // Disable workspace pointer events
     const disableWorkspacePointerEvents = () => {
@@ -457,6 +467,7 @@ export class LockOverlay {
         this.containerEl.addClass("sg-overlay-hidden");
       }
       activeDocument.body.removeClass("sg-locked");
+      activeDocument.body.removeClass("sg-full-titlebar");
       const restoreWorkspacePointerEvents = () => {
         if (this.isShowing) return;
         const workspace = activeDocument.body.querySelector(".workspace") as HTMLElement;
@@ -686,6 +697,7 @@ export class LockOverlay {
       this.hideTimer = null;
     }
     activeDocument.body.removeClass("sg-locked");
+    activeDocument.body.removeClass("sg-full-titlebar");
     const workspace = activeDocument.body.querySelector(".workspace") as HTMLElement;
     if (workspace) workspace.setCssStyles({ pointerEvents: "" });
     window.removeEventListener("keydown", this.boundHandleKeydown, { capture: true });

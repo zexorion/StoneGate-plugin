@@ -9,6 +9,7 @@ describe("validateAndNormalizeSettings", () => {
     expect(s.enabled).toBe(false);
     expect(s.keepGhostPathsHiddenOnMasterUnlock).toBe(true);
     expect(s.unlockMenuDirectUnlock).toBe(false);
+    expect(s.showFullTitleBar).toBe(false);
     expect(s.protectedPaths).toHaveLength(1);
     expect(s.protectedPaths[0].path).toBe("/");
   });

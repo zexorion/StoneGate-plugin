@@ -206,6 +206,32 @@ describe("Modal double-callback fixes & LockOverlay race/fail-closed fixes", () 
     overlay.dispose();
   });
 
+  it("LockOverlay toggles sg-full-titlebar body class only when showFullTitleBar is enabled", () => {
+    const app = {
+      workspace: { layoutReady: true, onLayoutReady: () => {} },
+      keymap: { pushScope: () => {}, popScope: () => {} },
+    } as unknown as App;
+    const settings = validateAndNormalizeSettings({
+      enabled: true,
+      passwordHash: "bWFzdGVyLWhhc2g=",
+      passwordSalt: "bWFzdGVyLXNhbHQ=",
+      showFullTitleBar: false,
+    });
+
+    const overlay = new LockOverlay(app, settings, async () => {});
+    overlay.show(settings.protectedPaths[0], null, () => {});
+    expect(body.hasClass("sg-locked")).toBe(true);
+    expect(body.hasClass("sg-full-titlebar")).toBe(false);
+
+    settings.showFullTitleBar = true;
+    overlay.updateSettings(settings);
+    expect(body.hasClass("sg-full-titlebar")).toBe(true);
+
+    overlay.dispose();
+    expect(body.hasClass("sg-locked")).toBe(false);
+    expect(body.hasClass("sg-full-titlebar")).toBe(false);
+  });
+
   it("LockOverlay fails closed when credential is corrupted (missing salt or invalid Base64) AND keeps recovery link visible", async () => {
     const recSalt = generateSalt();
     const recHash = await hashPassword("AB12CD", recSalt);

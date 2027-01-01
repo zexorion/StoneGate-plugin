@@ -25,6 +25,57 @@ body.sg-locked.is-hidden-frameless:not(.is-mobile) .titlebar {
     z-index: 10000;
 }
 
+/* Optional full-width, theme-matched desktop title bar while locked */
+body.sg-locked.sg-full-titlebar.is-hidden-frameless:not(.is-mobile):not(.is-fullscreen) .titlebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    height: var(--header-height, 40px);
+    background:
+        linear-gradient(
+            var(--titlebar-background-focused, var(--titlebar-background, transparent)),
+            var(--titlebar-background-focused, var(--titlebar-background, transparent))
+        ),
+        var(--background-secondary, #202020);
+    border-bottom: 1px solid var(--background-modifier-border);
+    pointer-events: auto;
+    -webkit-app-region: drag;
+    box-sizing: border-box;
+}
+
+body.sg-locked.sg-full-titlebar.is-frameless:not(.is-hidden-frameless):not(.is-mobile):not(.is-fullscreen) .titlebar {
+    background:
+        linear-gradient(
+            var(--titlebar-background-focused, var(--titlebar-background, transparent)),
+            var(--titlebar-background-focused, var(--titlebar-background, transparent))
+        ),
+        var(--background-secondary, #202020);
+    border-bottom: 1px solid var(--background-modifier-border);
+}
+
+body.sg-locked.sg-full-titlebar.is-hidden-frameless:not(.is-mobile):not(.is-fullscreen):not(.is-focused) .titlebar,
+body.sg-locked.sg-full-titlebar.is-frameless:not(.is-hidden-frameless):not(.is-mobile):not(.is-fullscreen):not(.is-focused) .titlebar {
+    background:
+        linear-gradient(
+            var(--titlebar-background, transparent),
+            var(--titlebar-background, transparent)
+        ),
+        var(--background-secondary, #202020);
+}
+
+body.sg-locked.sg-full-titlebar.is-hidden-frameless:not(.is-mobile):not(.is-fullscreen) .titlebar-button-container,
+body.sg-locked.sg-full-titlebar.is-frameless:not(.is-hidden-frameless):not(.is-mobile):not(.is-fullscreen) .titlebar-button-container {
+    -webkit-app-region: no-drag;
+    pointer-events: auto;
+}
+
+body.sg-locked.sg-full-titlebar.is-hidden-frameless:not(.is-mobile):not(.is-fullscreen) .sg-overlay-container {
+    padding-top: var(--header-height, 40px);
+    box-sizing: border-box;
+}
+
 body .modal-container.sg-recovery-modal-container {
     z-index: 10001;
 }
