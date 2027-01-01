@@ -169,20 +169,20 @@ body .nav-files-container .nav-file[data-sg-ghost="true"] {
     border-color: var(--interactive-accent);
 }
 
-.sg-input,
-.sg-input:hover,
-.sg-input:focus,
-.sg-input:focus-visible,
-.sg-input:active {
+body .sg-overlay-container .sg-input-wrapper input.sg-input,
+body .sg-overlay-container .sg-input-wrapper input.sg-input:hover,
+body .sg-overlay-container .sg-input-wrapper input.sg-input:focus,
+body .sg-overlay-container .sg-input-wrapper input.sg-input:focus-visible,
+body .sg-overlay-container .sg-input-wrapper input.sg-input:active {
     width: 100%;
     padding: 12px 44px 12px 12px;
     box-sizing: border-box;
-    border: none !important;
-    border-radius: inherit !important;
-    background: transparent !important;
-    background-color: transparent !important;
-    box-shadow: none !important;
-    outline: none !important;
+    border: none;
+    border-radius: inherit;
+    background: transparent;
+    background-color: transparent;
+    box-shadow: none;
+    outline: none;
     -webkit-appearance: none;
     appearance: none;
 }
@@ -193,23 +193,27 @@ body .nav-files-container .nav-file[data-sg-ghost="true"] {
     border-color: #e05555;
 }
 
-button.sg-eye-toggle,
-button.sg-eye-toggle:hover,
-button.sg-eye-toggle:focus,
-button.sg-eye-toggle:focus-visible,
-button.sg-eye-toggle:active,
-.sg-input-wrapper button.sg-eye-toggle,
-.sg-modal-input-container button.sg-eye-toggle {
-    border: none !important;
-    outline: none !important;
-    box-shadow: none !important;
-    -webkit-box-shadow: none !important;
-    -webkit-appearance: none !important;
-    appearance: none !important;
-    background-image: none !important;
+body .sg-overlay-container .sg-input-wrapper button.sg-eye-toggle,
+body .sg-overlay-container .sg-input-wrapper button.sg-eye-toggle:hover,
+body .sg-overlay-container .sg-input-wrapper button.sg-eye-toggle:focus,
+body .sg-overlay-container .sg-input-wrapper button.sg-eye-toggle:focus-visible,
+body .sg-overlay-container .sg-input-wrapper button.sg-eye-toggle:active,
+body .modal-container .sg-modal-input-container button.sg-eye-toggle,
+body .modal-container .sg-modal-input-container button.sg-eye-toggle:hover,
+body .modal-container .sg-modal-input-container button.sg-eye-toggle:focus,
+body .modal-container .sg-modal-input-container button.sg-eye-toggle:focus-visible,
+body .modal-container .sg-modal-input-container button.sg-eye-toggle:active {
+    border: none;
+    outline: none;
+    box-shadow: none;
+    -webkit-box-shadow: none;
+    -webkit-appearance: none;
+    appearance: none;
+    background-image: none;
 }
 
-button.sg-eye-toggle {
+body .sg-overlay-container .sg-input-wrapper button.sg-eye-toggle,
+body .modal-container .sg-modal-input-container button.sg-eye-toggle {
     position: absolute;
     right: 6px;
     top: 50%;
@@ -223,16 +227,17 @@ button.sg-eye-toggle {
     display: flex;
     align-items: center;
     justify-content: center;
-    background-color: transparent !important;
+    background-color: transparent;
     cursor: pointer;
-    padding: 0 !important;
-    margin: 0 !important;
+    padding: 0;
+    margin: 0;
     border-radius: var(--radius-s, 4px);
     line-height: 1;
 }
 
-button.sg-eye-toggle:hover {
-    background-color: var(--background-modifier-hover, rgba(255, 255, 255, 0.08)) !important;
+body .sg-overlay-container .sg-input-wrapper button.sg-eye-toggle:hover,
+body .modal-container .sg-modal-input-container button.sg-eye-toggle:hover {
+    background-color: var(--background-modifier-hover, rgba(255, 255, 255, 0.08));
 }
 
 .sg-eye-toggle svg {
@@ -379,7 +384,7 @@ button.sg-eye-toggle:hover {
     margin-bottom: 20px;
 }
 
-.sg-modal-input-container:has(> .sg-eye-toggle) {
+.sg-modal-input-container.sg-has-eye {
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -390,27 +395,27 @@ button.sg-eye-toggle:hover {
     transition: border-color 0.15s ease;
 }
 
-.sg-modal-input-container:has(> .sg-eye-toggle):focus-within {
+.sg-modal-input-container.sg-has-eye:focus-within {
     border-color: var(--interactive-accent);
 }
 
-.sg-modal-input-container:has(> .sg-eye-toggle) input[type="password"],
-.sg-modal-input-container:has(> .sg-eye-toggle) input[type="text"],
-.sg-modal-input-container:has(> .sg-eye-toggle) input[type="password"]:hover,
-.sg-modal-input-container:has(> .sg-eye-toggle) input[type="text"]:hover,
-.sg-modal-input-container:has(> .sg-eye-toggle) input[type="password"]:focus,
-.sg-modal-input-container:has(> .sg-eye-toggle) input[type="text"]:focus,
-.sg-modal-input-container:has(> .sg-eye-toggle) input[type="password"]:focus-visible,
-.sg-modal-input-container:has(> .sg-eye-toggle) input[type="text"]:focus-visible {
+body .modal-container .sg-modal-input-container.sg-has-eye input[type="password"],
+body .modal-container .sg-modal-input-container.sg-has-eye input[type="text"],
+body .modal-container .sg-modal-input-container.sg-has-eye input[type="password"]:hover,
+body .modal-container .sg-modal-input-container.sg-has-eye input[type="text"]:hover,
+body .modal-container .sg-modal-input-container.sg-has-eye input[type="password"]:focus,
+body .modal-container .sg-modal-input-container.sg-has-eye input[type="text"]:focus,
+body .modal-container .sg-modal-input-container.sg-has-eye input[type="password"]:focus-visible,
+body .modal-container .sg-modal-input-container.sg-has-eye input[type="text"]:focus-visible {
     width: 100%;
     padding: 10px 44px 10px 10px;
     box-sizing: border-box;
-    border: none !important;
-    border-radius: inherit !important;
-    background: transparent !important;
-    background-color: transparent !important;
-    box-shadow: none !important;
-    outline: none !important;
+    border: none;
+    border-radius: inherit;
+    background: transparent;
+    background-color: transparent;
+    box-shadow: none;
+    outline: none;
     -webkit-appearance: none;
     appearance: none;
 }

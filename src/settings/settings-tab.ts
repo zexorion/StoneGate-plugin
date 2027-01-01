@@ -31,7 +31,7 @@ function applyDestructiveStyle(btn: ButtonComponent): void {
   if (typeof dBtn.setDestructive === "function") {
     dBtn.setDestructive();
   } else {
-    dBtn["setWarning"]?.();
+    btn.setWarning();
   }
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "stonegate",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "description": "Lock screen protection for your vault",
   "main": "main.js",
   "scripts": {

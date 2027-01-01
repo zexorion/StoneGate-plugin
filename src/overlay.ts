@@ -117,8 +117,9 @@ export class LockOverlay implements RecoveryAttemptGuard {
   }
 
   private createOverlay() {
-    this.containerEl = this.doc.createElement("div");
-    this.containerEl.addClass("sg-overlay-container", "sg-overlay-hidden");
+    this.containerEl = this.doc.body.createDiv({
+      cls: "sg-overlay-container sg-overlay-hidden",
+    });
 
     this.bgLayerEl = this.containerEl.createDiv("sg-background-layer");
     this.background = new BackgroundManager(this.app, this.doc, this.win, this.containerEl, this.bgLayerEl);
@@ -173,8 +174,6 @@ export class LockOverlay implements RecoveryAttemptGuard {
       e.stopPropagation();
     });
 
-    this.doc.body.appendChild(this.containerEl);
-
     // NOTE: raw DOM MutationObserver required for tamper protection to guarantee lock overlay remains on top
     this.observer = new MutationObserver((mutations) => {
       if (this.disposed || !this.containerEl) return;
@@ -191,7 +190,7 @@ export class LockOverlay implements RecoveryAttemptGuard {
 
   private getRecoveryInput(): HTMLInputElement | null {
     const recoveryModal = this.doc.querySelector(".sg-recovery-modal-container");
-    return (recoveryModal?.querySelector("input") as HTMLInputElement | null) ?? null;
+    return recoveryModal?.querySelector("input") ?? null;
   }
 
   private handleKeydown(e: KeyboardEvent) {

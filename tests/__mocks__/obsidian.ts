@@ -32,6 +32,21 @@ export class Notice {
 
 export class Scope {}
 
+export const Platform = {
+  isDesktop: true,
+  isMobile: false,
+  isDesktopApp: true,
+  isMobileApp: false,
+  isIosApp: false,
+  isAndroidApp: false,
+  isPhone: false,
+  isTablet: false,
+  isMacOS: false,
+  isWin: false,
+  isLinux: true,
+  isSafari: false,
+};
+
 export function setIcon(_el: HTMLElement, _iconId: string): void {}
 
 export function debounce<T extends (...args: unknown[]) => unknown>(

@@ -38,7 +38,7 @@ __export(main_exports, {
   default: () => StoneGatePlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian9 = require("obsidian");
+var import_obsidian10 = require("obsidian");
 
 // src/constants.ts
 var CURRENT_SETTINGS_VERSION = 2;
@@ -86,6 +86,7 @@ var DEFAULT_SETTINGS = {
 };
 
 // src/utils/dom.ts
+var import_obsidian = require("obsidian");
 function resolveOwnerDocument() {
   if (typeof activeDocument !== "undefined" && activeDocument) {
     return activeDocument;
@@ -97,10 +98,8 @@ function resolveOwnerWindow(doc) {
   return (_a = doc.defaultView) != null ? _a : window;
 }
 function isMacPlatform() {
-  if (typeof navigator === "undefined")
-    return false;
-  const platform = navigator.platform || navigator.userAgent || "";
-  return /Mac|iPhone|iPad|iPod/i.test(platform);
+  var _a, _b;
+  return Boolean(((_a = import_obsidian.Platform) == null ? void 0 : _a.isMacOS) || ((_b = import_obsidian.Platform) == null ? void 0 : _b.isIosApp));
 }
 function schedulePrePaint(win, cb) {
   if (typeof win.requestAnimationFrame === "function") {
@@ -1140,7 +1139,7 @@ var LockManager = class {
 };
 
 // src/overlay.ts
-var import_obsidian3 = require("obsidian");
+var import_obsidian4 = require("obsidian");
 
 // src/crypto.ts
 var textEncoder = new TextEncoder();
@@ -1214,8 +1213,8 @@ function generateRecoveryCode() {
 }
 
 // src/ui/modals/recovery-modal.ts
-var import_obsidian = require("obsidian");
-var RecoveryCodeDisplayModal = class extends import_obsidian.Modal {
+var import_obsidian2 = require("obsidian");
+var RecoveryCodeDisplayModal = class extends import_obsidian2.Modal {
   constructor(app, code) {
     super(app);
     this.code = code;
@@ -1243,12 +1242,12 @@ var RecoveryCodeDisplayModal = class extends import_obsidian.Modal {
       void (async () => {
         try {
           await navigator.clipboard.writeText(this.code);
-          new import_obsidian.Notice(t("notices.recoveryCodeCopied"));
+          new import_obsidian2.Notice(t("notices.recoveryCodeCopied"));
           copyBtn.setText(t("modals.recoveryDisplay.copiedButton"));
           window.setTimeout(() => copyBtn.setText(t("modals.recoveryDisplay.copyButton")), 2e3);
         } catch (err) {
           console.error("StoneGate: failed to copy recovery code to clipboard", err);
-          new import_obsidian.Notice(t("notices.recoveryCodeCopyFailed"));
+          new import_obsidian2.Notice(t("notices.recoveryCodeCopyFailed"));
         }
       })();
     });
@@ -1261,7 +1260,7 @@ var RecoveryCodeDisplayModal = class extends import_obsidian.Modal {
     this.contentEl.empty();
   }
 };
-var RecoveryBypassModal = class extends import_obsidian.Modal {
+var RecoveryBypassModal = class extends import_obsidian2.Modal {
   constructor(app, settings, onResult, onCloseCallback, guard) {
     super(app);
     this.isClosed = false;
@@ -1364,7 +1363,7 @@ var RecoveryBypassModal = class extends import_obsidian.Modal {
           this.onResult(true);
         } else {
           input.value = "";
-          new import_obsidian.Notice(t("notices.invalidRecoveryCode"), 4e3);
+          new import_obsidian2.Notice(t("notices.invalidRecoveryCode"), 4e3);
           if (this.guard) {
             await this.guard.recordRecoveryFailure();
             if (this.isClosed || this.settled)
@@ -1420,7 +1419,7 @@ var RecoveryBypassModal = class extends import_obsidian.Modal {
 };
 
 // src/ui/background-manager.ts
-var import_obsidian2 = require("obsidian");
+var import_obsidian3 = require("obsidian");
 var DARK_TINT = "rgba(0, 0, 0, 0.65)";
 var MAX_CANVAS_DIMENSION = 2560;
 var JPEG_QUALITY = 0.9;
@@ -1557,7 +1556,7 @@ var BackgroundManager = class {
     var _a, _b, _c, _d;
     try {
       const file = ((_b = (_a = this.app.metadataCache) == null ? void 0 : _a.getFirstLinkpathDest) == null ? void 0 : _b.call(_a, path, "")) || ((_d = (_c = this.app.vault) == null ? void 0 : _c.getAbstractFileByPath) == null ? void 0 : _d.call(_c, path));
-      return file instanceof import_obsidian2.TFile ? file : null;
+      return file instanceof import_obsidian3.TFile ? file : null;
     } catch (e) {
       return null;
     }
@@ -1692,7 +1691,7 @@ var BackgroundManager = class {
     return { cw, ch, blurCanvas: blurCss / displayScale };
   }
   createCanvas(width, height) {
-    const canvas = this.doc.createElement("canvas");
+    const canvas = createEl("canvas");
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext("2d");
@@ -1741,7 +1740,7 @@ var BackgroundManager = class {
       try {
         out.canvas.toBlob((b) => resolve(b), "image/jpeg", JPEG_QUALITY);
       } catch (e) {
-        reject(e);
+        reject(e instanceof Error ? e : new Error(String(e)));
       }
     }).finally(() => this.releaseCanvas(out.canvas));
     if (!blob)
@@ -1969,8 +1968,9 @@ var LockOverlay = class {
     return Boolean(this.settings.lockoutUntil && Date.now() < this.settings.lockoutUntil);
   }
   createOverlay() {
-    this.containerEl = this.doc.createElement("div");
-    this.containerEl.addClass("sg-overlay-container", "sg-overlay-hidden");
+    this.containerEl = this.doc.body.createDiv({
+      cls: "sg-overlay-container sg-overlay-hidden"
+    });
     this.bgLayerEl = this.containerEl.createDiv("sg-background-layer");
     this.background = new BackgroundManager(this.app, this.doc, this.win, this.containerEl, this.bgLayerEl);
     const card = this.containerEl.createDiv("sg-overlay-card");
@@ -1983,13 +1983,13 @@ var LockOverlay = class {
       attr: { placeholder: t("overlay.passwordPlaceholder") }
     });
     const eyeToggle = inputWrapper.createEl("button", { cls: "sg-eye-toggle" });
-    (0, import_obsidian3.setIcon)(eyeToggle, "eye");
+    (0, import_obsidian4.setIcon)(eyeToggle, "eye");
     eyeToggle.addEventListener("click", () => {
       if (!this.inputEl)
         return;
       const isPassword = this.inputEl.type === "password";
       this.inputEl.type = isPassword ? "text" : "password";
-      (0, import_obsidian3.setIcon)(eyeToggle, isPassword ? "eye-off" : "eye");
+      (0, import_obsidian4.setIcon)(eyeToggle, isPassword ? "eye-off" : "eye");
     });
     this.hintEl = card.createDiv("sg-hint");
     this.submitBtnEl = card.createEl("button", {
@@ -2015,7 +2015,6 @@ var LockOverlay = class {
     this.containerEl.addEventListener("keydown", (e) => {
       e.stopPropagation();
     });
-    this.doc.body.appendChild(this.containerEl);
     this.observer = new MutationObserver((mutations) => {
       if (this.disposed || !this.containerEl)
         return;
@@ -2186,7 +2185,7 @@ var LockOverlay = class {
     }
     this.attachListeners();
     if (!this.lockScope) {
-      this.lockScope = new import_obsidian3.Scope();
+      this.lockScope = new import_obsidian4.Scope();
     }
     if (!this.scopeActive) {
       this.app.keymap.pushScope(this.lockScope);
@@ -2248,7 +2247,7 @@ var LockOverlay = class {
   }
   async handleSuccessfulUnlock() {
     if (this.settings.intruderAlert && this.settings.totalIntruderAttempts > 0) {
-      new import_obsidian3.Notice(
+      new import_obsidian4.Notice(
         t("notices.intruderAlert", { count: this.settings.totalIntruderAttempts }),
         1e4
       );
@@ -2306,7 +2305,7 @@ var LockOverlay = class {
           try {
             isMatch = await verifyPassword(upperGuess, this.settings.recoveryCodeHash, this.settings.recoveryCodeSalt);
             if (isMatch) {
-              new import_obsidian3.Notice(t("notices.unlockedWithRecoveryCode"), 5e3);
+              new import_obsidian4.Notice(t("notices.unlockedWithRecoveryCode"), 5e3);
             }
           } catch (err) {
             console.error("StoneGate: recovery code verification failed", err);
@@ -2385,14 +2384,14 @@ var LockOverlay = class {
     if (this.isRecoveryPromptOpen)
       return;
     if (!hasValidCredential(this.settings.recoveryCodeHash, this.settings.recoveryCodeSalt)) {
-      new import_obsidian3.Notice(t("notices.noRecoveryCodeConfigured"), 6e3);
+      new import_obsidian4.Notice(t("notices.noRecoveryCodeConfigured"), 6e3);
       return;
     }
     this.isRecoveryPromptOpen = true;
     new RecoveryBypassModal(this.app, this.settings, (verified) => {
       void (async () => {
         if (verified && this.isShowing) {
-          new import_obsidian3.Notice(t("notices.lockoutBypassedWithRecoveryCode"), 5e3);
+          new import_obsidian4.Notice(t("notices.lockoutBypassedWithRecoveryCode"), 5e3);
           await this.handleSuccessfulUnlock();
         }
       })();
@@ -2490,27 +2489,27 @@ var LockOverlay = class {
 };
 
 // src/settings/settings-tab.ts
-var import_obsidian7 = require("obsidian");
+var import_obsidian8 = require("obsidian");
 
 // src/ui/modals/password-modal.ts
-var import_obsidian4 = require("obsidian");
+var import_obsidian5 = require("obsidian");
 function createInputWithEye(container, placeholder) {
-  const wrapper = container.createDiv("sg-modal-input-container");
+  const wrapper = container.createDiv("sg-modal-input-container sg-has-eye");
   const input = wrapper.createEl("input", { type: "password", attr: { placeholder } });
   const eyeBtn = wrapper.createEl("button", { cls: "sg-eye-toggle" });
-  (0, import_obsidian4.setIcon)(eyeBtn, "eye");
+  (0, import_obsidian5.setIcon)(eyeBtn, "eye");
   eyeBtn.addEventListener("click", () => {
     const isPassword = input.type === "password";
     input.type = isPassword ? "text" : "password";
     if (isPassword) {
-      (0, import_obsidian4.setIcon)(eyeBtn, "eye-off");
+      (0, import_obsidian5.setIcon)(eyeBtn, "eye-off");
     } else {
-      (0, import_obsidian4.setIcon)(eyeBtn, "eye");
+      (0, import_obsidian5.setIcon)(eyeBtn, "eye");
     }
   });
   return input;
 }
-var PasswordModal = class extends import_obsidian4.Modal {
+var PasswordModal = class extends import_obsidian5.Modal {
   constructor(app, plugin, targetHash, targetSalt, targetName, onSubmit) {
     super(app);
     this.settled = false;
@@ -2632,7 +2631,7 @@ var PasswordModal = class extends import_obsidian4.Modal {
     }
   }
 };
-var ConfirmPasswordModal = class extends import_obsidian4.Modal {
+var ConfirmPasswordModal = class extends import_obsidian5.Modal {
   constructor(app, plugin, targetHash, targetSalt, targetName, onSubmit, hint) {
     super(app);
     this.settled = false;
@@ -2735,7 +2734,7 @@ var ConfirmPasswordModal = class extends import_obsidian4.Modal {
 };
 
 // src/ui/modals/path-modals.ts
-var import_obsidian5 = require("obsidian");
+var import_obsidian6 = require("obsidian");
 
 // src/ui/modals/path-form.ts
 function rankVaultPathMatches(entries, rawQuery, limit = 8) {
@@ -2882,7 +2881,7 @@ function generatePathId() {
   pathIdCounter += 1;
   return `path-${Date.now()}-${pathIdCounter.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
-var AddPathModal = class extends import_obsidian5.Modal {
+var AddPathModal = class extends import_obsidian6.Modal {
   constructor(app, plugin, onSubmit) {
     super(app);
     this.doc = null;
@@ -2956,7 +2955,7 @@ var AddPathModal = class extends import_obsidian5.Modal {
         for (const match of matches) {
           const item = dropdown.createDiv({ cls: "sg-autocomplete-item" });
           const iconSpan = item.createSpan({ cls: "sg-path-type-icon" });
-          (0, import_obsidian5.setIcon)(iconSpan, match.type === "vault" ? "home" : match.type === "folder" ? "folder" : "file");
+          (0, import_obsidian6.setIcon)(iconSpan, match.type === "vault" ? "home" : match.type === "folder" ? "folder" : "file");
           item.createSpan({ text: match.path === "/" ? t("modals.path.vaultRootOption") : match.path });
           item.addEventListener("click", () => {
             pathInput.value = match.path;
@@ -3079,7 +3078,7 @@ var AddPathModal = class extends import_obsidian5.Modal {
     this.contentEl.empty();
   }
 };
-var EditPathModal = class extends import_obsidian5.Modal {
+var EditPathModal = class extends import_obsidian6.Modal {
   constructor(app, plugin, pathObj, onSubmit) {
     super(app);
     this.plugin = plugin;
@@ -3107,11 +3106,11 @@ var EditPathModal = class extends import_obsidian5.Modal {
     const initialPath = (_a = this.getLivePath()) != null ? _a : this.pathObj;
     const isRoot = isRootPath(initialPath.path);
     const abstractFile = isRoot ? null : this.app.vault.getAbstractFileByPath(initialPath.path);
-    const iconName = isRoot ? "home" : abstractFile instanceof import_obsidian5.TFolder ? "folder" : abstractFile instanceof import_obsidian5.TFile ? "file" : "help-circle";
+    const iconName = isRoot ? "home" : abstractFile instanceof import_obsidian6.TFolder ? "folder" : abstractFile instanceof import_obsidian6.TFile ? "file" : "help-circle";
     const pathLine = contentEl.createEl("p");
     pathLine.createSpan({ text: t("modals.path.pathPrefix") });
     const iconSpan = pathLine.createSpan({ cls: "sg-path-type-icon" });
-    (0, import_obsidian5.setIcon)(iconSpan, iconName);
+    (0, import_obsidian6.setIcon)(iconSpan, iconName);
     pathLine.createSpan({ text: isRoot ? t("modals.path.vaultRootOption") : initialPath.path });
     let pwdControls = null;
     const renderPasswordControls = () => {
@@ -3255,10 +3254,10 @@ var EditPathModal = class extends import_obsidian5.Modal {
 };
 
 // src/ui/suggests/image-suggest.ts
-var import_obsidian6 = require("obsidian");
+var import_obsidian7 = require("obsidian");
 var IMAGE_EXTENSIONS = /* @__PURE__ */ new Set(["png", "jpg", "jpeg", "gif", "svg", "webp"]);
 var MAX_SUGGESTIONS = 25;
-var ImagePathSuggest = class extends import_obsidian6.AbstractInputSuggest {
+var ImagePathSuggest = class extends import_obsidian7.AbstractInputSuggest {
   constructor(app, inputEl) {
     super(app, inputEl);
     this.cachedEntries = null;
@@ -3314,15 +3313,14 @@ var ImagePathSuggest = class extends import_obsidian6.AbstractInputSuggest {
 
 // src/settings/settings-tab.ts
 function applyDestructiveStyle(btn) {
-  var _a;
   const dBtn = btn;
   if (typeof dBtn.setDestructive === "function") {
     dBtn.setDestructive();
   } else {
-    (_a = dBtn["setWarning"]) == null ? void 0 : _a.call(dBtn);
+    btn.setWarning();
   }
 }
-var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
+var StoneGateSettingTab = class extends import_obsidian8.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
@@ -3350,7 +3348,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
     const salt = opts.getSalt();
     const hasAny = Boolean(hash || salt);
     const corrupted = hasCorruptedCredential(hash, salt);
-    const setting = new import_obsidian7.Setting(opts.containerEl).setName(opts.name).setDesc(corrupted ? opts.corruptedDesc : opts.desc);
+    const setting = new import_obsidian8.Setting(opts.containerEl).setName(opts.name).setDesc(corrupted ? opts.corruptedDesc : opts.desc);
     if (hasAny) {
       setting.addButton(
         (btn) => btn.setButtonText(t("common.changePassword")).onClick(() => {
@@ -3423,8 +3421,8 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
     }
   }
   renderCoreSection(containerEl) {
-    new import_obsidian7.Setting(containerEl).setName(t("settings.headings.core")).setHeading();
-    new import_obsidian7.Setting(containerEl).setName(t("settings.core.enableName")).setDesc(t("settings.core.enableDesc")).addToggle((toggle) => {
+    new import_obsidian8.Setting(containerEl).setName(t("settings.headings.core")).setHeading();
+    new import_obsidian8.Setting(containerEl).setName(t("settings.core.enableName")).setDesc(t("settings.core.enableDesc")).addToggle((toggle) => {
       let isSyncing = false;
       toggle.setValue(this.plugin.settings.enabled).onChange((value) => {
         void (async () => {
@@ -3441,7 +3439,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
                 this.plugin.settings.passwordSalt
               );
               if (masterCorrupted) {
-                new import_obsidian7.Notice(t("notices.masterPasswordCorrupted"), 6e3);
+                new import_obsidian8.Notice(t("notices.masterPasswordCorrupted"), 6e3);
                 isSyncing = true;
                 toggle.setValue(false);
                 isSyncing = false;
@@ -3522,7 +3520,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
     });
   }
   renderMasterPasswordSection(containerEl) {
-    new import_obsidian7.Setting(containerEl).setName(t("settings.headings.masterPassword")).setHeading();
+    new import_obsidian8.Setting(containerEl).setName(t("settings.headings.masterPassword")).setHeading();
     this.renderPasswordCredentialControls({
       containerEl,
       name: t("settings.masterPassword.passwordName"),
@@ -3539,13 +3537,13 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         this.plugin.settings.enabled = false;
       }
     });
-    new import_obsidian7.Setting(containerEl).setName(t("settings.masterPassword.hintName")).setDesc(t("settings.masterPassword.hintDesc")).addText(
+    new import_obsidian8.Setting(containerEl).setName(t("settings.masterPassword.hintName")).setDesc(t("settings.masterPassword.hintDesc")).addText(
       (text) => text.setPlaceholder(t("common.hintPlaceholder")).setValue(this.plugin.settings.passwordHint || "").onChange((value) => {
         this.plugin.settings.passwordHint = value.trim() || void 0;
         this.plugin.scheduleSaveSettings();
       })
     );
-    new import_obsidian7.Setting(containerEl).setName(t("settings.masterPassword.showHintName")).setDesc(t("settings.masterPassword.showHintDesc")).addToggle(
+    new import_obsidian8.Setting(containerEl).setName(t("settings.masterPassword.showHintName")).setDesc(t("settings.masterPassword.showHintDesc")).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.showMasterHint).onChange((value) => {
         this.plugin.settings.showMasterHint = value;
         void this.plugin.saveSettings();
@@ -3553,8 +3551,8 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
     );
   }
   renderProtectedPathsSection(containerEl) {
-    new import_obsidian7.Setting(containerEl).setName(t("settings.headings.protectedPaths")).setHeading();
-    new import_obsidian7.Setting(containerEl).setName(t("settings.protectedPaths.addName")).setDesc(t("settings.protectedPaths.addDesc")).addButton(
+    new import_obsidian8.Setting(containerEl).setName(t("settings.headings.protectedPaths")).setHeading();
+    new import_obsidian8.Setting(containerEl).setName(t("settings.protectedPaths.addName")).setDesc(t("settings.protectedPaths.addDesc")).addButton(
       (btn) => btn.setButtonText(t("settings.protectedPaths.addButton")).setCta().onClick(() => {
         new AddPathModal(this.app, this.plugin, () => this.display()).open();
       })
@@ -3563,11 +3561,11 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
     for (const path of this.plugin.settings.protectedPaths) {
       const isRoot = isRootPath(path.path);
       const abstractFile = isRoot ? null : this.app.vault.getAbstractFileByPath(path.path);
-      const iconName = isRoot ? "home" : abstractFile instanceof import_obsidian7.TFolder ? "folder" : abstractFile instanceof import_obsidian7.TFile ? "file" : "help-circle";
-      const setting = new import_obsidian7.Setting(pathsContainer);
+      const iconName = isRoot ? "home" : abstractFile instanceof import_obsidian8.TFolder ? "folder" : abstractFile instanceof import_obsidian8.TFile ? "file" : "help-circle";
+      const setting = new import_obsidian8.Setting(pathsContainer);
       setting.nameEl.empty();
       const iconSpan = setting.nameEl.createSpan({ cls: "sg-path-type-icon" });
-      (0, import_obsidian7.setIcon)(iconSpan, iconName);
+      (0, import_obsidian8.setIcon)(iconSpan, iconName);
       setting.nameEl.createSpan({ text: isRoot ? t("common.vault") : path.path });
       const timeoutLabel = path.timeoutMinutes <= 0 ? t("settings.protectedPaths.neverAutoLock") : t("settings.protectedPaths.timeoutMinutes", { minutes: path.timeoutMinutes });
       const localizedLabel = path.label ? isRoot && path.label === "Vault" ? t("common.vault") : path.label : void 0;
@@ -3600,8 +3598,8 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
     }
   }
   renderBehaviorSection(containerEl) {
-    new import_obsidian7.Setting(containerEl).setName(t("settings.headings.behavior")).setHeading();
-    new import_obsidian7.Setting(containerEl).setName(t("settings.behavior.lockOnStartupName")).setDesc(t("settings.behavior.lockOnStartupDesc")).addToggle(
+    new import_obsidian8.Setting(containerEl).setName(t("settings.headings.behavior")).setHeading();
+    new import_obsidian8.Setting(containerEl).setName(t("settings.behavior.lockOnStartupName")).setDesc(t("settings.behavior.lockOnStartupDesc")).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.lockOnStartup).onChange((value) => {
         this.plugin.settings.lockOnStartup = value;
         void this.plugin.saveSettings();
@@ -3611,13 +3609,13 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
     blurDesc.createSpan({ text: t("settings.behavior.lockOnBlurDesc") });
     blurDesc.createEl("br");
     blurDesc.createSpan({ text: t("settings.behavior.lockOnBlurNote") });
-    new import_obsidian7.Setting(containerEl).setName(t("settings.behavior.lockOnBlurName")).setDesc(blurDesc).addToggle(
+    new import_obsidian8.Setting(containerEl).setName(t("settings.behavior.lockOnBlurName")).setDesc(blurDesc).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.lockOnBlur).onChange((value) => {
         this.plugin.settings.lockOnBlur = value;
         void this.plugin.saveSettings();
       })
     );
-    new import_obsidian7.Setting(containerEl).setName(t("settings.behavior.blurGracePeriodName")).setDesc(t("settings.behavior.blurGracePeriodDesc")).addText(
+    new import_obsidian8.Setting(containerEl).setName(t("settings.behavior.blurGracePeriodName")).setDesc(t("settings.behavior.blurGracePeriodDesc")).addText(
       (text) => text.setPlaceholder("3").setValue(String(this.plugin.settings.blurGracePeriodSeconds)).onChange((value) => {
         const num = parseInt(value, 10);
         if (!isNaN(num) && num >= 0) {
@@ -3626,7 +3624,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         }
       })
     );
-    new import_obsidian7.Setting(containerEl).setName(t("settings.behavior.maxFailedAttemptsName")).setDesc(t("settings.behavior.maxFailedAttemptsDesc")).addText(
+    new import_obsidian8.Setting(containerEl).setName(t("settings.behavior.maxFailedAttemptsName")).setDesc(t("settings.behavior.maxFailedAttemptsDesc")).addText(
       (text) => text.setPlaceholder("3").setValue(String(this.plugin.settings.maxFailedAttempts)).onChange((value) => {
         const num = parseInt(value, 10);
         if (!isNaN(num) && num >= 0) {
@@ -3635,7 +3633,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         }
       })
     );
-    new import_obsidian7.Setting(containerEl).setName(t("settings.behavior.lockoutDurationName")).addText(
+    new import_obsidian8.Setting(containerEl).setName(t("settings.behavior.lockoutDurationName")).addText(
       (text) => text.setPlaceholder("60").setValue(String(this.plugin.settings.lockoutDurationSeconds)).onChange((value) => {
         const num = parseInt(value, 10);
         if (!isNaN(num) && num >= 0) {
@@ -3644,7 +3642,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
         }
       })
     );
-    new import_obsidian7.Setting(containerEl).setName(t("settings.behavior.intruderAlertName")).setDesc(t("settings.behavior.intruderAlertDesc")).addToggle(
+    new import_obsidian8.Setting(containerEl).setName(t("settings.behavior.intruderAlertName")).setDesc(t("settings.behavior.intruderAlertDesc")).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.intruderAlert).onChange((value) => {
         this.plugin.settings.intruderAlert = value;
         void this.plugin.saveSettings();
@@ -3652,8 +3650,8 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
     );
   }
   renderGhostModeSection(containerEl) {
-    new import_obsidian7.Setting(containerEl).setName(t("settings.headings.ghostModeAndCommands")).setHeading();
-    new import_obsidian7.Setting(containerEl).setName(t("settings.ghostMode.keepHiddenName")).setDesc(t("settings.ghostMode.keepHiddenDesc")).addToggle(
+    new import_obsidian8.Setting(containerEl).setName(t("settings.headings.ghostModeAndCommands")).setHeading();
+    new import_obsidian8.Setting(containerEl).setName(t("settings.ghostMode.keepHiddenName")).setDesc(t("settings.ghostMode.keepHiddenDesc")).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.keepGhostPathsHiddenOnMasterUnlock).onChange((value) => {
         this.plugin.settings.keepGhostPathsHiddenOnMasterUnlock = value;
         void this.plugin.saveSettings();
@@ -3685,13 +3683,13 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
       directUnlockDesc.createEl("br");
       directUnlockDesc.createSpan({ text: t("settings.ghostMode.directUnlockInactive") });
     }
-    new import_obsidian7.Setting(containerEl).setName(t("settings.ghostMode.directUnlockName")).setDesc(directUnlockDesc).addToggle(
+    new import_obsidian8.Setting(containerEl).setName(t("settings.ghostMode.directUnlockName")).setDesc(directUnlockDesc).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.unlockMenuDirectUnlock).onChange((value) => {
         this.plugin.settings.unlockMenuDirectUnlock = value;
         void this.plugin.saveSettings();
       })
     );
-    new import_obsidian7.Setting(containerEl).setName(t("settings.ghostMode.unlockMenuHintName")).setDesc(t("settings.ghostMode.unlockMenuHintDesc")).addText(
+    new import_obsidian8.Setting(containerEl).setName(t("settings.ghostMode.unlockMenuHintName")).setDesc(t("settings.ghostMode.unlockMenuHintDesc")).addText(
       (text) => text.setPlaceholder(t("common.hintPlaceholder")).setValue(this.plugin.settings.unlockMenuPasswordHint || "").onChange((value) => {
         this.plugin.settings.unlockMenuPasswordHint = value.trim() || void 0;
         this.plugin.scheduleSaveSettings();
@@ -3699,8 +3697,8 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
     );
   }
   renderSecuritySection(containerEl) {
-    new import_obsidian7.Setting(containerEl).setName(t("settings.headings.security")).setHeading();
-    const recoverySetting = new import_obsidian7.Setting(containerEl).setName(t("settings.security.recoveryCodeName")).setDesc(t("settings.security.recoveryCodeDesc"));
+    new import_obsidian8.Setting(containerEl).setName(t("settings.headings.security")).setHeading();
+    const recoverySetting = new import_obsidian8.Setting(containerEl).setName(t("settings.security.recoveryCodeName")).setDesc(t("settings.security.recoveryCodeDesc"));
     if (hasValidCredential(
       this.plugin.settings.recoveryCodeHash,
       this.plugin.settings.recoveryCodeSalt
@@ -3722,7 +3720,7 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
                   this.plugin.settings.recoveryCodeSalt = void 0;
                   await this.plugin.saveSettings();
                   this.display();
-                  new import_obsidian7.Notice(t("notices.recoveryCodeRemoved"));
+                  new import_obsidian8.Notice(t("notices.recoveryCodeRemoved"));
                 }
               })();
             }
@@ -3758,33 +3756,33 @@ var StoneGateSettingTab = class extends import_obsidian7.PluginSettingTab {
     }
   }
   renderAppearanceSection(containerEl) {
-    new import_obsidian7.Setting(containerEl).setName(t("settings.headings.appearance")).setHeading();
-    new import_obsidian7.Setting(containerEl).setName(t("settings.appearance.showTitleName")).setDesc(t("settings.appearance.showTitleDesc")).addToggle(
+    new import_obsidian8.Setting(containerEl).setName(t("settings.headings.appearance")).setHeading();
+    new import_obsidian8.Setting(containerEl).setName(t("settings.appearance.showTitleName")).setDesc(t("settings.appearance.showTitleDesc")).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.showStoneGateTitle).onChange((value) => {
         this.plugin.settings.showStoneGateTitle = value;
         void this.plugin.saveSettings();
       })
     );
-    new import_obsidian7.Setting(containerEl).setName(t("settings.appearance.customTitleName")).setDesc(t("settings.appearance.customTitleDesc")).addText(
+    new import_obsidian8.Setting(containerEl).setName(t("settings.appearance.customTitleName")).setDesc(t("settings.appearance.customTitleDesc")).addText(
       (text) => text.setPlaceholder("StoneGate").setValue(this.plugin.settings.customTitle || "").onChange((value) => {
         this.plugin.settings.customTitle = value.trim() || void 0;
         this.plugin.scheduleSaveSettings();
       })
     );
-    new import_obsidian7.Setting(containerEl).setName(t("settings.appearance.showFullTitleBarName")).setDesc(t("settings.appearance.showFullTitleBarDesc")).addToggle(
+    new import_obsidian8.Setting(containerEl).setName(t("settings.appearance.showFullTitleBarName")).setDesc(t("settings.appearance.showFullTitleBarDesc")).addToggle(
       (toggle) => toggle.setValue(this.plugin.settings.showFullTitleBar).onChange((value) => {
         this.plugin.settings.showFullTitleBar = value;
         void this.plugin.saveSettings();
       })
     );
-    new import_obsidian7.Setting(containerEl).setName(t("settings.appearance.customBackgroundName")).setDesc(t("settings.appearance.customBackgroundDesc")).addText((text) => {
+    new import_obsidian8.Setting(containerEl).setName(t("settings.appearance.customBackgroundName")).setDesc(t("settings.appearance.customBackgroundDesc")).addText((text) => {
       text.setPlaceholder("https://example.com/image.jpg").setValue(this.plugin.settings.customBackgroundUrl || "").onChange((value) => {
         this.plugin.settings.customBackgroundUrl = value.trim();
         this.plugin.scheduleSaveSettings();
       });
       new ImagePathSuggest(this.app, text.inputEl);
     });
-    new import_obsidian7.Setting(containerEl).setName(t("settings.appearance.backgroundBlurName")).setDesc(t("settings.appearance.backgroundBlurDesc")).addSlider(
+    new import_obsidian8.Setting(containerEl).setName(t("settings.appearance.backgroundBlurName")).setDesc(t("settings.appearance.backgroundBlurDesc")).addSlider(
       (slider) => {
         var _a;
         return slider.setLimits(2, 10, 1).setValue((_a = this.plugin.settings.customBackgroundBlurPx) != null ? _a : 10).setDynamicTooltip().onChange((value) => {
@@ -3910,8 +3908,8 @@ function validateAndNormalizeSettings(raw) {
 }
 
 // src/ui/modals/unlock-path-modal.ts
-var import_obsidian8 = require("obsidian");
-var UnlockPathModal = class extends import_obsidian8.FuzzySuggestModal {
+var import_obsidian9 = require("obsidian");
+var UnlockPathModal = class extends import_obsidian9.FuzzySuggestModal {
   constructor(app, plugin, authenticatedViaMenuPassword = false) {
     super(app);
     this.plugin = plugin;
@@ -3930,7 +3928,7 @@ var UnlockPathModal = class extends import_obsidian8.FuzzySuggestModal {
     const hasCustomCredential = Boolean(item.passwordHash || item.passwordSalt);
     if (this.authenticatedViaMenuPassword && this.plugin.settings.unlockMenuDirectUnlock && !hasCustomCredential) {
       this.plugin.lockManager.unlockPathDirect(item.id);
-      new import_obsidian8.Notice(t("notices.pathUnlocked", { name: item.label || item.path }), 3e3);
+      new import_obsidian9.Notice(t("notices.pathUnlocked", { name: item.label || item.path }), 3e3);
       return;
     }
     this.plugin.lockManager.triggerLock(item.path);
@@ -3939,7 +3937,7 @@ var UnlockPathModal = class extends import_obsidian8.FuzzySuggestModal {
 
 // src/main.ts
 var DEFAULT_SAVE_DEBOUNCE_MS = 300;
-var StoneGatePlugin = class extends import_obsidian9.Plugin {
+var StoneGatePlugin = class extends import_obsidian10.Plugin {
   constructor() {
     super(...arguments);
     this.currentFilePath = null;
@@ -4037,7 +4035,7 @@ var StoneGatePlugin = class extends import_obsidian9.Plugin {
           this.settings.unlockMenuPasswordHash,
           this.settings.unlockMenuPasswordSalt
         )) {
-          new import_obsidian9.Notice(t("notices.unlockMenuPasswordCorrupted"), 6e3);
+          new import_obsidian10.Notice(t("notices.unlockMenuPasswordCorrupted"), 6e3);
           return;
         }
         const openUnlockMenu = (authenticatedViaMenuPassword) => {

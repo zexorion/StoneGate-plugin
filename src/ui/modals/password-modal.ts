@@ -10,7 +10,7 @@ import {
 import { t } from "../../i18n";
 
 export function createInputWithEye(container: HTMLElement, placeholder: string): HTMLInputElement {
-  const wrapper = container.createDiv("sg-modal-input-container");
+  const wrapper = container.createDiv("sg-modal-input-container sg-has-eye");
   const input = wrapper.createEl("input", { type: "password", attr: { placeholder } });
   
   const eyeBtn = wrapper.createEl("button", { cls: "sg-eye-toggle" });

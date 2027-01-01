@@ -1,3 +1,5 @@
+import { Platform } from "obsidian";
+
 /**
  * Resolves the Document/Window pair that owns plugin UI at construction time.
  * Capturing them once (instead of reading the dynamic `activeDocument` global on every call)
@@ -15,9 +17,7 @@ export function resolveOwnerWindow(doc: Document): Window {
 }
 
 export function isMacPlatform(): boolean {
-  if (typeof navigator === "undefined") return false;
-  const platform = navigator.platform || navigator.userAgent || "";
-  return /Mac|iPhone|iPad|iPod/i.test(platform);
+  return Boolean(Platform?.isMacOS || Platform?.isIosApp);
 }
 
 /** Schedules `cb` before the next paint, falling back to a microtask outside browsers (unit tests). */

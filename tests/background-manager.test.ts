@@ -102,19 +102,21 @@ function createHarness(options: { layoutReady?: boolean; withCanvas?: boolean } 
   } as unknown as Window;
 
   const fakeDoc = {
-    createElement: (tag: string) => {
-      if (tag === "canvas") {
-        const ctx = new FakeCtx();
-        return {
-          width: 0,
-          height: 0,
-          getContext: () => ctx,
-          toBlob: (cb: (b: Blob | null) => void) => cb(new Blob(["jpeg"], { type: "image/jpeg" })),
-        };
-      }
-      return new MockEl();
-    },
+    createElement: (tag: string) => new MockEl(),
   } as unknown as Document;
+
+  (globalThis as unknown as Record<string, unknown>).createEl = (tag: string) => {
+    if (tag === "canvas") {
+      const ctx = new FakeCtx();
+      return {
+        width: 0,
+        height: 0,
+        getContext: () => ctx,
+        toBlob: (cb: (b: Blob | null) => void) => cb(new Blob(["jpeg"], { type: "image/jpeg" })),
+      };
+    }
+    return new MockEl();
+  };
 
   const app = {
     workspace: {

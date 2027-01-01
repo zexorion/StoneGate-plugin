@@ -350,7 +350,7 @@ export class BackgroundManager {
   }
 
   private createCanvas(width: number, height: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
-    const canvas = this.doc.createElement("canvas");
+    const canvas = createEl("canvas");
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext("2d");
@@ -409,7 +409,7 @@ export class BackgroundManager {
       try {
         out.canvas.toBlob((b) => resolve(b), "image/jpeg", JPEG_QUALITY);
       } catch (e) {
-        reject(e);
+        reject(e instanceof Error ? e : new Error(String(e)));
       }
     }).finally(() => this.releaseCanvas(out.canvas));
 
